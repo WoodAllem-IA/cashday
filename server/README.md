@@ -59,3 +59,10 @@ recebe de novo do robô no mesmo dia.
 ## Cadastro pelo link
 
 Em Clientes, o botão "Mandar link para o cliente se cadastrar" cria um link de uso único (vale 7 dias), no formato `/c/<código>`. O cliente abre, tira uma foto na hora e preenche nome completo, CPF, nascimento, WhatsApp, CEP e endereço (todos obrigatórios). O cadastro entra direto na conta de quem mandou o link, com a foto em "Fotos e documentos".
+
+### Suporte com IA
+Dentro do app (botão **?** no topo, ou Ajustes > Ajuda) o usuário tira dúvidas com um assistente da Claude, da Anthropic. Ele responde com base no manual `server/ajuda.md`. Quando mudar alguma função do app, atualize esse arquivo.
+- **Ligar:** crie uma chave em console.anthropic.com (API Keys) e coloque em `ANTHROPIC_API_KEY` nas Variables do Railway. Sem a chave, o suporte aparece como "ainda não foi ligado".
+- **Opcionais:** `SUPORTE_LIMITE_DIA` (perguntas por usuário por dia, padrão 40), `SUPORTE_MODELO` (padrão `claude-opus-5-5`) e `SUPORTE_WHATSAPP` (número com DDD de uma pessoa do suporte; aparece o botão "Falar com uma pessoa").
+- **Privacidade:** a IA recebe só a conversa e o nome do usuário. Nunca recebe os clientes, os empréstimos nem os valores da conta. A conversa fica só no aparelho e some ao recarregar a página.
+- **Custo:** cada pergunta é cobrada pela Anthropic, por uso. Acompanhe e coloque um limite de gasto no console da Anthropic.

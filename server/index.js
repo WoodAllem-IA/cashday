@@ -10,6 +10,7 @@
 //   EVOLUTION_APIKEY     chave global da Evolution (AUTHENTICATION_API_KEY)
 //   EVOLUTION_INSTANCIA  (opcional) instância já conectada que o administrador continua usando
 //   CONSULTA_LIMITE_DIA  (opcional) quantas consultas de CPF cada conta pode fazer por dia (padrão 50)
+//   ANTHROPIC_API_KEY    (opcional) liga o suporte com IA dentro do app; veja server/suporte.js
 // Cada conta tem a própria instância na Evolution e conecta o WhatsApp dela pelo QR Code no app.
 import http from "node:http";
 import crypto from "node:crypto";
@@ -18,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { message, pending, nowBR, sendWhats } from "../robo/src/index.js";
+import { responder, suporteOk, contatoSuporte, LIMITE_SUPORTE } from "./suporte.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const SENHA = process.env.APP_SENHA || "";
@@ -50,6 +52,7 @@ async function migrate() {
     create table if not exists convites (token text primary key, usuario int not null, criado timestamptz not null default now(), usado timestamptz, cliente text);
     alter table convites add column if not exists para text;
     alter table usuarios add column if not exists sessao int not null default 0;
+    create table if not exists suporte_uso (usuario int not null, dia text not null, n int not null default 0, primary key (usuario, dia));
   `);
   // o administrador vem das variáveis do Railway (ADMIN_USUARIO e APP_SENHA)
   // nome do administrador para a saudação: variável ADMIN_NOME
@@ -592,6 +595,29 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true, whats: out });
     }
     return send(res, 404, { ok: false, erro: "Caminho desconhecido" });
+  }
+
+  /* ---------- suporte com IA: só a conversa vai para a IA, nunca os dados dos clientes ---------- */
+  if (p === "/api/suporte") {
+    const { date } = nowBR();
+    const usadas = async () => ((await db.query("select n from suporte_uso where usuario=$1 and dia=$2", [uid, date])).rows[0] || { n: 0 }).n;
+    if (req.method === "GET") return send(res, 200, { ok: true, ativo: suporteOk(), contato: contatoSuporte(), restantes: Math.max(0, LIMITE_SUPORTE - await usadas()) });
+    if (req.method === "POST") {
+      const b = await readBody(req, 1e5);
+      if (!suporteOk()) return send(res, 503, { ok: false, erro: "O suporte com IA ainda não foi ligado no servidor." });
+      const ult = Array.isArray(b.mensagens) && b.mensagens[b.mensagens.length - 1];
+      if (!ult || ult.role !== "user" || !String(ult.content || "").trim()) return send(res, 400, { ok: false, erro: "Escreva a sua pergunta." }); // não gasta pergunta
+      const n = (await db.query(`insert into suporte_uso (usuario, dia, n) values ($1,$2,1)
+        on conflict (usuario, dia) do update set n=suporte_uso.n+1 returning n`, [uid, date])).rows[0].n;
+      if (n > LIMITE_SUPORTE) return send(res, 429, { ok: false, erro: "Você já fez " + LIMITE_SUPORTE + " perguntas hoje. Amanhã libera de novo." });
+      try {
+        const resposta = await responder(b.mensagens, eu);
+        return send(res, 200, { ok: true, resposta, restantes: LIMITE_SUPORTE - n });
+      } catch (e) {
+        await db.query("update suporte_uso set n=greatest(n-1,0) where usuario=$1 and dia=$2", [uid, date]).catch(() => {}); // erro não gasta pergunta
+        return send(res, e.status || 500, { ok: false, erro: e.message });
+      }
+    }
   }
 
   if (p === "/api/consulta" && req.method === "POST") {
