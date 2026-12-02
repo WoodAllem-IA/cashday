@@ -161,6 +161,7 @@ section{padding:84px 0}
 .plan li{display:flex;gap:10px;align-items:flex-start}
 .plan li svg{width:18px;height:18px;color:var(--accent);flex:none;margin-top:3px}
 .plan .btn{width:100%}
+.plans.one{grid-template-columns:minmax(0,420px);justify-content:center}
 .trial{margin-top:24px;display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--muted);font-size:15px}
 .trial b{color:var(--ink)}
 
@@ -229,7 +230,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
       <h1>Seus empréstimos e cobranças no controle, <em>com total sigilo.</em></h1>
       <p class="lead">O CashDay organiza clientes, parcelas, porcentagem e multas, cobra pelo WhatsApp sozinho e mostra quanto você está rendendo. Tudo protegido por senha, no celular e no computador.</p>
       <div class="hero-ctas">
-        <a class="btn btn-main js-cta" href="#planos"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7a11.6 11.6 0 0 1-4.6-4c-.3-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg>Testar 7 dias grátis</a>
+        <a class="btn btn-main js-cta" href="#planos"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7a11.6 11.6 0 0 1-4.6-4c-.3-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg>Testar 30 dias grátis</a>
         <a class="btn btn-ghost" href="#por-dentro">Ver como é por dentro</a>
       </div>
       <div class="trust">
@@ -366,48 +367,27 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
     <div style="text-align:center">
       <span class="eyebrow">Planos</span>
       <h2 class="sec-title">Simples, sem surpresa</h2>
-      <p class="sec-sub" style="margin-left:auto;margin-right:auto">Comece testando 7 dias. Gostou, escolhe o plano pelo tamanho da sua carteira.</p>
+      <p class="sec-sub" style="margin-left:auto;margin-right:auto">Um plano só, com tudo incluído. Teste 30 dias sem pagar nada.</p>
     </div>
-    <div class="plans">
-      <div class="plan reveal">
-        <h3>Implantação</h3>
-        <p class="who">Pagamento único, no início</p>
-        <div class="price"><small>R$</small><b>300</b></div>
-        <ul>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Conta criada e configurada para você</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>WhatsApp conectado para cobrança automática</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Ajuda para passar seus clientes para o app</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Treinamento de uso</li>
-        </ul>
-        <a class="btn btn-ghost js-cta" href="#planos">Quero começar</a>
-      </div>
+    <div class="plans one">
       <div class="plan hot reveal">
-        <span class="badge">MAIS ESCOLHIDO</span>
-        <h3>Essencial</h3>
-        <p class="who">Até 30 clientes</p>
+        <span class="badge">30 DIAS GRÁTIS</span>
+        <h3>CashDay</h3>
+        <p class="who">Tudo liberado, um plano só</p>
         <div class="price"><small>R$</small><b>97</b><span>/mês</span></div>
         <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Clientes e empréstimos sem limite</li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Cobrança automática no WhatsApp</li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Painel com gráficos e rendimento</li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Score, multa e histórico</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Link para o cliente fazer o próprio cadastro</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Suporte com IA dentro do app</li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Backup automático e acesso por senha</li>
         </ul>
-        <a class="btn btn-main js-cta" href="#planos">Testar 7 dias grátis</a>
-      </div>
-      <div class="plan reveal">
-        <h3>Profissional</h3>
-        <p class="who">Até 100 clientes</p>
-        <div class="price"><small>R$</small><b>197</b><span>/mês</span></div>
-        <ul>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Tudo do Essencial</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Carteira de até 100 clientes</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Suporte direto pelo WhatsApp</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Atendimento prioritário</li>
-        </ul>
-        <a class="btn btn-ghost js-cta" href="#planos">Testar 7 dias grátis</a>
+        <a class="btn btn-main js-cta" href="#planos">Testar 30 dias grátis</a>
       </div>
     </div>
-    <p class="trial"><span>🎁</span><span><b>7 dias de teste grátis</b> em qualquer plano. Sem fidelidade, cancele quando quiser.</span></p>
+    <p class="trial"><span>🎁</span><span><b>30 dias de teste grátis.</b> Sem fidelidade, cancele quando quiser.</span></p>
   </div>
 </section>
 
@@ -420,11 +400,11 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
     </div>
     <div class="faq">
       <details><summary>Alguém além de mim consegue ver meus dados?</summary><p>Não. Sua conta é protegida por login e senha e os dados ficam separados das outras contas. Só entra quem você der acesso.</p></details>
-      <details><summary>A cobrança sai do meu número de WhatsApp?</summary><p>Sim. Na implantação conectamos o seu WhatsApp e as mensagens saem dele, no horário que você escolher. Você também pode cobrar manualmente, editando o texto antes de enviar.</p></details>
+      <details><summary>A cobrança sai do meu número de WhatsApp?</summary><p>Sim. Você conecta o seu WhatsApp lendo um QR code, e as mensagens saem dele, no horário que você escolher. Você também pode cobrar manualmente, editando o texto antes de enviar.</p></details>
       <details><summary>Preciso instalar alguma coisa?</summary><p>Não. O CashDay abre no navegador do celular ou do computador, e você pode adicionar o ícone na tela inicial como um aplicativo.</p></details>
       <details><summary>Se eu perder o celular, perco tudo?</summary><p>Não. Tudo fica salvo na nuvem com backup a cada hora. É só entrar com seu login em outro aparelho.</p></details>
-      <details><summary>Como funcionam os 7 dias de teste?</summary><p>Você usa o sistema completo por 7 dias. Se gostar, paga a implantação e escolhe o plano mensal. Se não gostar, não paga nada.</p></details>
-      <details><summary>E se minha carteira passar de 100 clientes?</summary><p>Fale com a gente que montamos um plano sob medida para o seu volume.</p></details>
+      <details><summary>Como funcionam os 30 dias de teste?</summary><p>Você usa o sistema completo por 30 dias, sem pagar nada. Se gostar, continua por R$ 97 por mês. Se não gostar, é só não assinar.</p></details>
+      <details><summary>Tem limite de clientes?</summary><p>Não. O plano de R$ 97 inclui tudo, sem limite de clientes ou empréstimos.</p></details>
     </div>
   </div>
 </section>
@@ -433,7 +413,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 <section class="final">
   <div class="wrap">
     <h2 class="sec-title">Pare de correr atrás. Deixe o CashDay cobrar por você.</h2>
-    <p class="sec-sub" style="margin:14px auto 0">Teste 7 dias grátis e veja sua carteira organizada já na primeira semana.</p>
+    <p class="sec-sub" style="margin:14px auto 0">Teste 30 dias grátis e veja sua carteira organizada já na primeira semana.</p>
     <div class="hero-ctas" style="margin-top:30px">
       <a class="btn btn-main js-cta js-wa" href="#planos"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7a11.6 11.6 0 0 1-4.6-4c-.3-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg>Falar no WhatsApp</a>
     </div>
@@ -452,7 +432,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 <script>
 // Número do WhatsApp de vendas (só dígitos, com 55 + DDD). Vazio = botões levam para os planos.
 var WHATSAPP = "";
-var MSG = "Olá! Vi a página do CashDay e quero testar 7 dias grátis.";
+var MSG = "Olá! Vi a página do CashDay e quero testar 30 dias grátis.";
 
 document.getElementById("ano").textContent = new Date().getFullYear();
 if (WHATSAPP) {
