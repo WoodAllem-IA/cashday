@@ -2,7 +2,14 @@
   "name": "cashday",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node server/index.js" },
-  "engines": { "node": ">=20" },
-  "dependencies": { "pg": "8.13.1" }
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "pg": "8.13.1"
+  }
 }

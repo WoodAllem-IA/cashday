@@ -163,6 +163,14 @@ a{color:var(--accent)}
 .sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:20px 20px 0 0;padding:8px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+/* suporte com IA */
+.chat{display:flex;flex-direction:column;gap:8px;margin:12px 0;max-height:46vh;overflow:auto;padding:2px}
+.bub{max-width:88%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.bub.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:5px}
+.bub.ia{align-self:flex-start;background:var(--accent-soft);color:var(--ink);border-bottom-left-radius:5px}
+.bub.wait{color:var(--muted);font-style:italic}
+.sugs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.sug{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
 .grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 12px}
 .sheet h3{font-size:21px;font-weight:800;margin-bottom:14px}
 .f{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
@@ -339,7 +347,7 @@ function load(){
   return seed();
 }
 function keep(){if(!ONLINE)try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function save(){keep();queueSync();queuePush()}
+function save(){if(bloqueado()){C.versao=0;saveC();pullCloud();planoSheet();return}keep();queueSync();queuePush()}
 
 /* ---------- nuvem (servidor no Railway) ----------
    O celular continua guardando tudo; a nuvem recebe cada mudança e devolve
@@ -358,6 +366,8 @@ async function cloudFetch(path,opt){
   let j={};try{j=await r.json()}catch(e){}
   const nt=r.headers.get("X-Token");if(nt&&C.token){C.token=nt;saveC()} // login renovado pelo servidor
   if(r.status===401&&C.token){C.token="";saveC();cloud={state:"err",err:"Entre de novo com a senha",at:null};render()}
+  if(j.plano&&C.token){C.plano=j.plano;saveC()}
+  if(r.status===402){setTimeout(()=>planoSheet(),0);throw Object.assign(new Error(j.erro||"Assine para continuar"),{status:402})}
   if(!r.ok&&r.status!==409)throw new Error(j.erro||("O servidor respondeu "+r.status));
   return Object.assign(j,{status:r.status});
 }
@@ -378,7 +388,8 @@ async function pushCloud(){
     if(j.status===409){S=mergeState(j.dados||blank(),S);j=await cloudFetch("/api/estado",{method:"PUT",body:{base:j.versao,dados:S}});
       keep();if(!$("#layer").innerHTML)render()}
     if(j.ok){C.versao=j.versao;saveC();dirty=edits!==n;const was=cloud.state;cloud={state:"ok",err:"",at:new Date()};if(SERVER&&was==="err"&&!$("#layer").innerHTML)render()}
-  }catch(e){const was=cloud.state;cloud={state:"err",err:String(e.message||e),at:cloud.at};if(SERVER){setTimeout(pushCloud,5000);if(was!=="err"&&!$("#layer").innerHTML)render()}}
+  }catch(e){if(e.status===402){dirty=false;busy=false;C.versao=0;saveC();pullCloud();return}
+    const was=cloud.state;cloud={state:"err",err:String(e.message||e),at:cloud.at};if(SERVER){setTimeout(pushCloud,5000);if(was!=="err"&&!$("#layer").innerHTML)render()}}
   busy=false;if(dirty&&cloud.state==="ok")pushCloud();else if(view.tab==="ajustes"&&!$("#layer").innerHTML)render();
 }
 async function pullCloud(){
@@ -402,7 +413,7 @@ async function cloudConnect(url,senha,usuario){
   const u=j.usuario||{id:1,admin:true};
   // outro usuário neste aparelho: não mistura os dados de um com os do outro
   if(dono&&dono!==u.id){S=blank();keep();}
-  C.token=j.token;C.versao=0;C.user=u;C.dono=u.id;C.login=u.login;saveC();
+  C.token=j.token;C.versao=0;C.user=u;C.dono=u.id;C.login=u.login;C.plano=j.plano||null;saveC();
   if(SERVER){const e=await cloudFetch("/api/estado");S=Object.assign(blank(),e.dados||{});C.versao=e.versao||0;saveC();ready=true;cloud={state:"ok",err:"",at:new Date()};return "baixou"}
   const e=await cloudFetch("/api/estado");
   if(!e.dados){const r=await cloudFetch("/api/estado",{method:"PUT",body:{base:0,dados:S}});C.versao=r.versao;saveC();cloud={state:"ok",err:"",at:new Date()};return "subiu"}
@@ -658,6 +669,7 @@ const scoreBadge=(cid,cls)=>{const x=scoreInfo(cid);return '<span class="score '
 
 /* ---------- ícones ---------- */
 const I={
+  help:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.5-2.7 4"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg>',
   today:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor"/></svg>',
   people:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -712,9 +724,11 @@ function ola(){const n=SERVER&&C.user&&C.user.nome!=="Administrador"?primeiroNom
 function header(){
   const d=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
   return '<div class="top"><div class="brand"><div class="logo">C$</div><h1>CashDay</h1></div><div class="topr"><div class="date"><span class="dl">'+esc(d.charAt(0).toUpperCase()+d.slice(1))+'</span><span class="ds">'+esc(new Date().toLocaleDateString("pt-BR",{weekday:"short",day:"numeric",month:"short"}).replace(/\./g,""))+'</span></div>'+
+    (SERVER&&cloudOn()?'<button class="out" data-act="ajuda" aria-label="Suporte: tirar dúvidas" title="Suporte: tirar dúvidas">'+I.help+'</button>':'')+
     '<button class="out eye" data-act="olho" aria-pressed="'+PRIV+'" aria-label="'+(PRIV?"Mostrar dados dos clientes":"Esconder dados dos clientes")+'" title="'+(PRIV?"Mostrar dados dos clientes":"Embaçar dados dos clientes para tirar print")+'">'+(PRIV?I.eyeOff:I.eye)+'</button>'+
     (SERVER&&cloudOn()?'<button class="out" data-act="cloudOut" aria-label="Sair da conta">'+I.out+'<span>Sair</span></button>':'')+'</div></div>'+
     (SERVER&&cloud.state==="err"&&ready?'<div class="banner" style="color:var(--late)"><span>Sem conexão com o banco de dados. A última mudança ainda não foi salva; tento de novo sozinho.</span></div>':'')+
+    planoBanner()+
     (S.sample?'<div class="banner"><span>Você está vendo clientes de exemplo.</span><button data-act="clearSample">Apagar exemplos</button></div>':'');
 }
 
@@ -1127,7 +1141,8 @@ function vAjustes(){
    '<div class="two"><div class="f"><label for="s-lt">Multa por dia</label><select id="s-lt"><option value="fixo"'+(s.lateType==="fixo"?" selected":"")+'>Valor fixo (R$)</option><option value="pct"'+(s.lateType==="pct"?" selected":"")+'>Porcentagem (%)</option></select></div>'+
    '<div class="f"><label for="s-lv">Valor</label><input id="s-lv" type="number" inputmode="decimal" step="0.01" value="'+s.lateValue+'"></div></div>'+
    '<button class="btn pri" data-act="saveSettings">Salvar padrão</button></div>'+
-  cloudCard()+
+  cloudCard()+planoCard()+
+  (SERVER&&cloudOn()?'<div class="card"><h3>Ajuda</h3><span class="hint" style="font-size:13px;color:var(--muted)">Tire dúvidas sobre como usar o CashDay com o assistente de suporte. Ele responde na hora, a qualquer horário.</span><button class="btn sec2" data-act="ajuda">Falar com o suporte</button></div>':'')+
   '<div class="card"><h3>Mensagens de cobrança</h3><span class="hint" style="font-size:13px;color:var(--muted)">O app troca as palavras entre chaves pelos dados de cada cliente: '+MSG_KEYS.map(k=>'<b style="color:var(--ink)">'+k[0]+'</b> '+k[1]).join(", ")+'.</span>'+
    '<div class="f" style="margin:0"><label for="t-late">Quando está atrasado</label><textarea id="t-late" style="min-height:180px">'+esc(msgTpl("late"))+'</textarea></div>'+
    '<div class="f" style="margin:0"><label for="t-today">Quando vence hoje</label><textarea id="t-today" style="min-height:150px">'+esc(msgTpl("today"))+'</textarea></div>'+
@@ -1149,6 +1164,111 @@ function vAjustes(){
   (S.clients.some(c=>c.sample)?'':'<div class="card"><h3>Clientes de exemplo</h3><span class="hint" style="font-size:13px;color:var(--muted)">Coloca 15 clientes inventados, com empréstimos em dia, vencendo hoje, atrasados e quitados, para mostrar o app e tirar prints. O robô nunca cobra clientes de exemplo, e o aviso "Apagar exemplos" no topo tira todos de uma vez.</span>'+
    '<button class="btn sec2" data-act="addSamples">Colocar clientes de exemplo</button></div>')+
   '<div class="card"><h3>Apagar tudo</h3><button class="btn danger" data-act="wipe">Apagar todos os dados</button></div>';
+}
+
+/* ---------- suporte com IA ----------
+   A conversa fica só na memória (some ao recarregar). O servidor manda para a IA apenas as mensagens. */
+let SUP=[],SUPI=null,supBusy=false;
+const SUP_SUGS=["Como faço um empréstimo?","Como ligar a cobrança automática?","O que é o score do cliente?","Como registro que pagou só a porcentagem?"];
+const supLog=()=>(SUP.length?SUP.map(m=>'<div class="bub '+(m.role==="user"?"me":"ia")+'">'+esc(m.content)+'</div>').join("")
+  :'<div class="bub ia">Olá! Sou o assistente do CashDay. Pergunte como fazer qualquer coisa no app.</div>')+(supBusy?'<div class="bub ia wait">Escrevendo...</div>':'');
+const supRest=()=>SUPI&&SUPI.restantes!=null?SUPI.restantes+(SUPI.restantes===1?" pergunta restante hoje":" perguntas restantes hoje"):"";
+/* ---------- plano: teste grátis e mensalidade (Asaas) ---------- */
+const PL=()=>(SERVER&&cloudOn()&&C.plano&&!(C.user&&C.user.admin))?C.plano:null;
+const bloqueado=()=>{const p=PL();return !!(p&&p.bloqueado)};
+const reais=v=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:Number(v)%1?2:0,maximumFractionDigits:2});
+const diasTxt=n=>n===0?"hoje":n===1?"1 dia":n+" dias";
+function planoBanner(){
+  const p=PL();if(!p||!ready)return "";
+  const b=(cor,t,btn)=>'<div class="banner"'+(cor?' style="color:'+cor+'"':'')+'><span>'+t+'</span><button data-act="plano">'+btn+'</button></div>';
+  if(p.situacao==="teste")return p.dias<=7||!p.assinatura?b("",p.dias===0?"Seu teste grátis acaba hoje.":"Teste grátis: falta"+(p.dias>1?"m ":" ")+diasTxt(p.dias)+".",p.assinatura?"Ver plano":"Assinar"):"";
+  if(p.situacao==="ativo")return p.dias<=3&&!p.assinatura?b("","Seu plano vence "+(p.dias?"em "+diasTxt(p.dias):"hoje")+".","Renovar"):"";
+  if(p.situacao==="atrasado")return b("var(--late)","Sua mensalidade venceu em "+fmtD(p.ate)+". Pague para não perder o acesso.","Pagar");
+  if(p.situacao==="bloqueado")return b("var(--late)",(p.pagou?"Mensalidade em aberto.":"Seu teste grátis acabou.")+" Você pode ver seus dados, mas para mudar algo precisa assinar.",p.pagou?"Pagar":"Assinar");
+  return "";
+}
+function planoCard(){
+  const p=PL();if(!p||p.situacao==="isento")return "";
+  const t={teste:"Teste grátis até "+fmtD(p.ate)+" ("+(p.dias?"falta"+(p.dias>1?"m ":" ")+diasTxt(p.dias):"acaba hoje")+").",ativo:"Assinatura em dia. Pago até "+fmtD(p.ate)+".",
+    atrasado:"Mensalidade vencida em "+fmtD(p.ate)+".",bloqueado:(p.pagou?"Mensalidade em aberto desde ":"Teste grátis acabou em ")+fmtD(p.ate)+"."}[p.situacao]||"";
+  return '<div class="card"><h3>Seu plano</h3><div class="num" style="font-size:14px"><b>CashDay</b> · '+reais(p.valor)+' por mês</div>'+
+   '<div class="note"'+(p.situacao==="atrasado"||p.situacao==="bloqueado"?' style="color:var(--late)"':'')+'>'+esc(t)+(p.assinatura?' A mensalidade é cobrada todo mês pelo Asaas.':'')+'</div>'+
+   '<button class="btn '+(p.assinatura&&(p.situacao==="teste"||p.situacao==="ativo")?'sec2':'pri')+'" data-act="plano">'+(p.assinatura?(p.situacao==="teste"||p.situacao==="ativo"?"Ver assinatura":"Pagar mensalidade"):"Assinar")+'</button></div>';
+}
+let PLI=null,plBusy=false;
+async function planoSheet(){
+  if(!SERVER||!cloudOn())return;
+  sheet('<h3>Seu plano</h3><div class="note">Carregando...</div>');
+  try{PLI=await cloudFetch("/api/assinatura")}catch(e){if(e.status!==402){sheet('<h3>Seu plano</h3><div class="note" style="color:var(--late)">'+esc(e.message)+'</div><div class="acts"><button class="btn ghost" data-close-btn>Fechar</button></div>');return}}
+  planoPaint();
+}
+function planoPaint(){
+  const i=PLI||{},p=i.plano||C.plano||{},cb=i.cobranca;
+  const titulo=p.situacao==="bloqueado"?(p.pagou?"Mensalidade em aberto":"Seu teste grátis acabou"):p.situacao==="atrasado"?"Mensalidade vencida":p.situacao==="teste"?"Teste grátis":p.situacao==="isento"?"Seu plano":"Assinatura em dia";
+  const sit=p.situacao==="teste"?'Você está no teste grátis até <b>'+fmtD(p.ate)+'</b>.'+(p.assinatura?' A primeira mensalidade vence quando o teste acabar.':' Assinando agora, a primeira mensalidade só vence quando o teste acabar.')
+    :p.situacao==="ativo"?'Pago até <b>'+fmtD(p.ate)+'</b>.'
+    :p.situacao==="atrasado"?'Venceu em <b>'+fmtD(p.ate)+'</b>. Você ainda pode usar normalmente por alguns dias.'
+    :p.situacao==="bloqueado"?'Seus dados estão guardados e você pode ver tudo. Para cadastrar, receber pagamentos e voltar a cobrar pelo WhatsApp, '+(p.pagou?'pague a mensalidade.':'assine o CashDay.')
+    :'Sua conta não tem mensalidade.';
+  let corpo="";
+  if(p.situacao==="isento"){}
+  else if(cb&&cb.url)corpo='<div class="note">Cobrança de <b>'+reais(cb.valor)+'</b> com vencimento em <b>'+fmtD(cb.vence)+'</b>. Pague por Pix, boleto ou cartão na página do Asaas.</div>'+
+    '<button class="btn pri block" data-act="plPagar">Pagar '+reais(cb.valor)+'</button>'+
+    '<button class="btn ghost block" data-act="plCheck">Já paguei, atualizar</button>';
+  else if(p.assinatura&&(p.situacao==="teste"||p.situacao==="ativo"))corpo='<div class="note">Assinatura ativa. A próxima cobrança aparece aqui perto do vencimento.</div>';
+  else if(!p.pagamento)corpo='<div class="note">O pagamento pelo app ainda não está disponível. Fale com o suporte do CashDay para assinar.</div>';
+  else corpo='<form id="fpl"><div class="f" style="margin:0"><label for="pl-doc">Seu CPF ou CNPJ</label><input id="pl-doc" inputmode="numeric" autocomplete="off" placeholder="'+(i.doc?esc(i.doc)+' (já cadastrado)':'Só números')+'"></div>'+
+    '<div class="f" style="margin:0"><label for="pl-email">E-mail para o recibo (opcional)</label><input id="pl-email" type="email" autocomplete="email" value="'+esc(i.email||"")+'"></div>'+
+    '<span class="hint" style="font-size:12px;color:var(--muted)">O Asaas, empresa que faz a cobrança, pede o CPF ou CNPJ para emitir a cobrança.</span>'+
+    '<button class="btn pri block" type="submit" id="pl-go"'+(plBusy?' disabled':'')+'>Assinar por '+reais(p.valor)+' por mês</button></form>';
+  sheet('<h3>'+titulo+'</h3><div class="num" style="font-size:14px"><b>CashDay</b> · '+reais(p.valor||97)+' por mês · tudo incluído</div><p class="note">'+sit+'</p>'+corpo+
+   '<div class="acts" style="margin-top:8px"><button class="btn ghost" data-close-btn>Fechar</button>'+(p.assinatura?'<button class="btn ghost" data-act="plCancel">Cancelar assinatura</button>':'')+'</div>');
+}
+function abrirLink(url){const w=window.open(url,"_blank","noopener");if(!w)location.href=url}
+async function planoAssinar(){
+  if(plBusy)return;const doc=$("#pl-doc").value.replace(/\D/g,""),email=$("#pl-email").value.trim();
+  if(!doc&&!(PLI&&PLI.doc)){toast("Coloque o seu CPF ou CNPJ");return}
+  const w=window.open("","_blank");plBusy=true;$("#pl-go").disabled=true;$("#pl-go").textContent="Gerando a cobrança...";
+  try{const j=await cloudFetch("/api/assinatura",{method:"POST",body:{doc,email}});
+    if(j.cobranca&&j.cobranca.url){if(w)w.location=j.cobranca.url;else location.href=j.cobranca.url}else if(w)w.close();
+    toast("Assinatura criada");PLI=await cloudFetch("/api/assinatura");refreshPlano()}
+  catch(e){if(w)w.close();toast(e.message)}
+  plBusy=false;if($("#pl-go")||$("#fpl")||$("#layer").innerHTML)planoPaint();
+}
+let plT=0;
+function refreshPlano(force){if(!SERVER||!cloudOn()||(!force&&Date.now()-plT<60e3))return Promise.resolve();plT=Date.now();
+  return cloudFetch("/api/eu").then(j=>{if(j.usuario){C.user=j.usuario;C.dono=j.usuario.id;saveC()}if(!$("#layer").innerHTML)render()}).catch(()=>{})}
+
+function ajudaSheet(){
+  const off=SUPI&&!SUPI.ativo,zap=SUPI&&SUPI.contato;
+  sheet('<h3>Suporte</h3><p class="hint" style="font-size:13px;color:var(--muted);margin:0">Respostas automáticas, feitas por inteligência artificial, sobre como usar o CashDay. Ela não vê os dados dos seus clientes. Confira as informações importantes.</p>'+
+   '<div class="chat" id="sup-log" aria-live="polite">'+supLog()+'</div>'+
+   (off?'<div class="note">O suporte automático ainda não foi ligado. Avise o administrador do CashDay.</div>'
+     :(SUP.length?'':'<div class="sugs" id="sup-sugs">'+SUP_SUGS.map(q=>'<button type="button" class="sug" data-act="supSug" data-q="'+esc(q)+'">'+esc(q)+'</button>').join("")+'</div>')+
+      '<form id="fs"><div class="f" style="margin:0"><label for="sup-q">Sua pergunta</label><textarea id="sup-q" rows="2" maxlength="2000" placeholder="Ex.: como mudo o horário da cobrança?"></textarea></div>'+
+      '<button class="btn pri block" type="submit" id="sup-go"'+(supBusy?' disabled':'')+'>Enviar</button></form>')+
+   '<div class="acts" style="margin-top:8px"><button class="btn ghost" data-act="supNew" id="sup-new"'+(SUP.length?'':' hidden')+'>Nova conversa</button>'+
+   (zap?'<a class="btn ghost" href="https://wa.me/'+(zap.length<=11?"55":"")+esc(zap)+'?text='+encodeURIComponent("Olá! Preciso de ajuda com o CashDay.")+'" target="_blank" rel="noopener">Falar com uma pessoa</a>':'')+'</div>'+
+   '<p class="hint" id="sup-rest" style="font-size:12px;color:var(--muted);margin:8px 0 0">'+supRest()+'</p>');
+  supPaint();
+  if(!SUPI)cloudFetch("/api/suporte").then(j=>{SUPI=j;if($("#sup-log"))ajudaSheet()},()=>{});
+}
+// atualiza só a conversa, sem apagar o que a pessoa está digitando
+function supPaint(){
+  const lg=$("#sup-log");if(!lg)return;lg.innerHTML=supLog();lg.scrollTop=lg.scrollHeight;
+  const go=$("#sup-go");if(go)go.disabled=supBusy;
+  const sg=$("#sup-sugs");if(sg&&SUP.length)sg.remove();
+  const nw=$("#sup-new");if(nw)nw.hidden=!SUP.length;
+  const r=$("#sup-rest");if(r)r.textContent=supRest();
+}
+function supSend(q){
+  q=String(q||"").trim();if(!q||supBusy)return;
+  SUP.push({role:"user",content:q});supBusy=true;const t=$("#sup-q");if(t)t.value="";supPaint();
+  cloudFetch("/api/suporte",{method:"POST",body:{mensagens:SUP}}).then(j=>{
+    if(!j.ok)throw new Error(j.erro||"Não consegui responder agora.");
+    SUP.push({role:"assistant",content:j.resposta});if(SUPI)SUPI.restantes=j.restantes;
+  }).catch(e=>{SUP.pop();const t=$("#sup-q");if(t&&!t.value)t.value=q;toast(e.message||"Não consegui responder agora.")})
+  .finally(()=>{supBusy=false;supPaint();const t=$("#sup-q");if(t&&!("ontouchstart" in window))t.focus()});
 }
 
 /* ---------- consulta de CPF entre todas as contas do CashDay ----------
@@ -1491,6 +1611,13 @@ document.addEventListener("click",e=>{
   else if(a==="admBlock"){const u=(USERS||[]).find(x=>x.id==b.dataset.u);if(!u)return;
     cloudFetch("/api/usuarios/"+u.id,{method:"PUT",body:{ativo:!u.ativo}}).then(j=>{if(!j.ok)throw new Error(j.erro);toast(u.ativo?u.nome+" bloqueado":u.nome+" desbloqueado");return loadUsers()}).then(admList,e=>toast(e.message))}
   else if(a==="consulta"){consultaSheet(b.dataset.cpf||"")}
+  else if(a==="ajuda")ajudaSheet();
+  else if(a==="plano")planoSheet();
+  else if(a==="plPagar"){const cb=PLI&&PLI.cobranca;if(cb)abrirLink(cb.url)}
+  else if(a==="plCheck"){toast("Conferindo...");refreshPlano(true).then(()=>planoSheet()).then(()=>{const p=C.plano||{};toast(p.situacao==="ativo"||(p.situacao==="teste"&&p.pagou)?"Pagamento confirmado!":"Ainda não chegou. Pix cai em minutos; boleto pode levar até 3 dias úteis.")})}
+  else if(a==="plCancel")confirmSheet("Cancelar assinatura?","As próximas mensalidades não serão mais cobradas. Você continua usando até "+fmtD((C.plano||{}).ate||today())+" e seus dados ficam guardados.","Cancelar assinatura",()=>{cloudFetch("/api/assinatura",{method:"DELETE"}).then(()=>{toast("Assinatura cancelada");refreshPlano(true)},e=>toast(e.message))});
+  else if(a==="supSug")supSend(b.dataset.q);
+  else if(a==="supNew"){SUP=[];ajudaSheet()}
   else if(a==="consultaGo"){consultaGo()}
   else if(a==="whatsQr"){qrSheet()}
   else if(a==="whatsOut"){confirmSheet("Desconectar o WhatsApp?","O robô para de mandar as cobranças desta conta até você conectar de novo pelo QR Code.","Desconectar",()=>{
@@ -1528,16 +1655,17 @@ document.addEventListener("change",e=>{
   if(e.target.id==="pf-cli"){PF.cli=e.target.value;render();return}
   if(e.target.id==="s-auto"&&SERVER){$("#s-time").disabled=!e.target.checked;$("#s-time-hint").hidden=e.target.checked;return}
   const n=e.target.name;if(n&&/-g$/.test(n)){const px=n.slice(0,-2),box=$("#"+px+"-gbox");box.hidden=e.target.value!=="sim";if(!box.hidden)$("#"+px+"-gar").focus()}if(e.target.id&&e.target.id.startsWith("l-"))loanCalc();if(e.target.id==="p-date")payCalc(true)});
-document.addEventListener("submit",e=>{e.preventDefault();const id=e.target.id;if(id==="fc")submitClient();else if(id==="fl")submitLoan();else if(id==="fe")submitEdit();else if(id==="fp")submitPay();else if(id==="fg"){
+document.addEventListener("submit",e=>{e.preventDefault();const id=e.target.id;if(id==="fs")supSend($("#sup-q").value);else if(id==="fpl")planoAssinar();else if(id==="fc")submitClient();else if(id==="fl")submitLoan();else if(id==="fe")submitEdit();else if(id==="fp")submitPay();else if(id==="fg"){
   const l=S.loans.find(x=>x.id===$("#g-l").value),g=garVal("g");if(garHas("g")&&!g){toast("Escreva qual é a garantia");return}
   l.guarantee=g;save();closeSheet();render();toast("Garantia salva")}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet();if(e.key==="Enter"&&e.target.id==="k-cpf"){e.preventDefault();consultaGo()}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(cloudOn())pullCloud();if(roboOn())syncRobot();if(!$("#layer").innerHTML)render()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(cloudOn()){pullCloud();refreshPlano()}if(roboOn())syncRobot();if(!$("#layer").innerHTML)render()}});
 
 document.body.classList.toggle("priv",PRIV);
 WIDE.addEventListener("change",()=>{if(view.tab==="painel"&&!$("#layer").innerHTML)render()});
 keep();render();syncRobot();if(cloudOn())pullCloud();
-if(SERVER&&cloudOn())cloudFetch("/api/eu").then(j=>{if(j.usuario){C.user=j.usuario;C.dono=j.usuario.id;saveC();loadUsers();render()}}).catch(()=>{});
+if(SERVER&&cloudOn())cloudFetch("/api/eu").then(j=>{plT=Date.now();if(j.usuario){C.user=j.usuario;C.dono=j.usuario.id;saveC();loadUsers();render();if(bloqueado())planoSheet()}}).catch(()=>{});
+if(/[?&]bemvindo=1/.test(location.search)){history.replaceState(null,"",location.pathname);setTimeout(()=>toast("Conta criada! Aproveite os 30 dias grátis."),400)}
 setInterval(()=>{if(cloudOn()&&!document.hidden)pullCloud()},SERVER?8000:60000);
 window.addEventListener("beforeunload",e=>{if(SERVER&&dirty){e.preventDefault();e.returnValue=""}});
 setInterval(()=>{if(view.tab==="hoje"&&!$("#layer").innerHTML&&!document.hidden)render()},60000);

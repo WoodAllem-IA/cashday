@@ -10,6 +10,8 @@
 //   EVOLUTION_APIKEY     chave global da Evolution (AUTHENTICATION_API_KEY)
 //   EVOLUTION_INSTANCIA  (opcional) instância já conectada que o administrador continua usando
 //   CONSULTA_LIMITE_DIA  (opcional) quantas consultas de CPF cada conta pode fazer por dia (padrão 50)
+//   ANTHROPIC_API_KEY    (opcional) liga o suporte com IA dentro do app; veja server/suporte.js
+//   ASAAS_API_KEY        (opcional) liga a assinatura paga pelo Asaas; veja server/pagamento.js
 // Cada conta tem a própria instância na Evolution e conecta o WhatsApp dela pelo QR Code no app.
 import http from "node:http";
 import crypto from "node:crypto";
@@ -18,6 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { message, pending, nowBR, sendWhats } from "../robo/src/index.js";
+import { responder, suporteOk, contatoSuporte, LIMITE_SUPORTE } from "./suporte.js";
+import { plano, assinar, linkEmAberto, cancelar, webhook, cnpjOk, somaDias, TESTE_DIAS, PLANO_VALOR } from "./pagamento.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const SENHA = process.env.APP_SENHA || "";
@@ -50,6 +54,17 @@ async function migrate() {
     create table if not exists convites (token text primary key, usuario int not null, criado timestamptz not null default now(), usado timestamptz, cliente text);
     alter table convites add column if not exists para text;
     alter table usuarios add column if not exists sessao int not null default 0;
+    create table if not exists suporte_uso (usuario int not null, dia text not null, n int not null default 0, primary key (usuario, dia));
+    alter table usuarios add column if not exists cobrar boolean not null default false;
+    alter table usuarios add column if not exists liberado_ate text;
+    alter table usuarios add column if not exists pagou_em timestamptz;
+    alter table usuarios add column if not exists fone text;
+    alter table usuarios add column if not exists doc text;
+    alter table usuarios add column if not exists email text;
+    alter table usuarios add column if not exists asaas_cliente text;
+    alter table usuarios add column if not exists asaas_assinatura text;
+    create table if not exists pagamentos (id text primary key, usuario int not null, valor numeric, vencimento text, status text, link text,
+      contado boolean not null default false, atualizado timestamptz not null default now());
   `);
   // o administrador vem das variáveis do Railway (ADMIN_USUARIO e APP_SENHA)
   // nome do administrador para a saudação: variável ADMIN_NOME
@@ -361,7 +376,8 @@ async function rodadaDe(u) {
 // uma mensagem por conta a cada rodada
 async function rodada() {
   if (!evoOk()) return [];
-  const us = (await db.query("select * from usuarios where ativo")).rows.filter(instanciaDe);
+  const { date } = nowBR();
+  const us = (await db.query("select * from usuarios where ativo")).rows.filter(u => instanciaDe(u) && !plano(u, date).bloqueado);
   const out = [];
   for (const u of us) out.push([u.login, await rodadaDe(u).catch(e => "erro: " + e.message)]);
   return out;
@@ -453,6 +469,34 @@ async function consultarCPF(eu, cpf) {
 /* ---------- http ---------- */
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Content-Type,Authorization", "Access-Control-Expose-Headers": "X-Token" };
 const send = (res, code, obj, headers) => { res.writeHead(code, { ...CORS, "Content-Type": "application/json; charset=utf-8", ...headers }); res.end(JSON.stringify(obj)); };
+/* ---------- conta criada pela própria pessoa (página de vendas) ----------
+   Começa no teste grátis. No máximo 3 contas por IP a cada hora. */
+const BLOQUEIA = /^\/api\/(estado|arquivos|convites|consulta|whats\/(conectar|enviar)|robo\/(rodar|teste))/;
+const novas = new Map(); // ip -> [horários]
+async function criarConta(req, res) {
+  const ip = ipDe(req) || "?", agora = Date.now();
+  const ts = (novas.get(ip) || []).filter(t => agora - t < 3600e3);
+  if (ts.length >= 3) return send(res, 429, { ok: false, erro: "Muitas contas criadas daqui. Tente de novo mais tarde." });
+  const b = await readBody(req, 1e4);
+  const nome = String(b.nome || "").trim().replace(/\s+/g, " ").slice(0, 80), login = String(b.login || "").trim().toLowerCase();
+  let fone = String(b.fone || "").replace(/\D/g, "");
+  if (fone.length === 10 || fone.length === 11) fone = "55" + fone;
+  if (nome.length < 2) return send(res, 400, { ok: false, erro: "Coloque o seu nome" });
+  if (!/^55\d{10,11}$/.test(fone)) return send(res, 400, { ok: false, erro: "Coloque o seu WhatsApp com DDD" });
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) return send(res, 400, { ok: false, erro: "O usuário precisa ter de 3 a 30 letras ou números, sem espaço" });
+  if (login === ADMIN) return send(res, 400, { ok: false, erro: "Esse usuário já existe. Escolha outro." });
+  const fraca = senhaFraca(b.senha, login, nome);
+  if (fraca) return send(res, 400, { ok: false, erro: fraca });
+  let u;
+  try {
+    u = (await db.query("insert into usuarios (login, nome, senha, fone, cobrar, liberado_ate, ultimo_acesso) values ($1,$2,$3,$4,true,$5,now()) returning *",
+      [login, nome, hashSenha(b.senha), fone, somaDias(nowBR().date, TESTE_DIAS)])).rows[0];
+  } catch (e) { if (e.code === "23505") return send(res, 400, { ok: false, erro: "Esse usuário já existe. Escolha outro." }); throw e; }
+  ts.push(agora); novas.set(ip, ts);
+  console.log("conta nova pelo site:", login);
+  return send(res, 200, { ok: true, token: makeToken(u), usuario: publico(u), plano: plano(u, nowBR().date) });
+}
+
 async function readBody(req, limit) {
   const chunks = []; let n = 0;
   for await (const c of req) { n += c.length; if (n > limit) throw Object.assign(new Error("Arquivo grande demais"), { code: 413 }); chunks.push(c); }
@@ -460,7 +504,7 @@ async function readBody(req, limit) {
   return s ? JSON.parse(s) : {};
 }
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
-const PUBLIC = new Set(["/index.html", "/admin.html", "/cadastro.html", "/conheca.html", "/manifest.webmanifest", "/sw.js", "/icon-180.png", "/icon-192.png", "/icon-512.png"]);
+const PUBLIC = new Set(["/index.html", "/admin.html", "/cadastro.html", "/conheca.html", "/teste.html", "/manifest.webmanifest", "/sw.js", "/icon-180.png", "/icon-192.png", "/icon-512.png"]);
 
 async function api(req, res, url) {
   const p = url.pathname;
@@ -477,6 +521,16 @@ async function api(req, res, url) {
       return send(res, erro ? 400 : 200, erro ? { ok: false, erro } : { ok: true });
     }
   }
+  // conta nova pela página de vendas: já começa no teste grátis
+  if (p === "/api/criar-conta" && req.method === "POST") return criarConta(req, res);
+  // aviso de pagamento do Asaas
+  if (p === "/api/asaas" && req.method === "POST") {
+    const tk = process.env.ASAAS_WEBHOOK_TOKEN || "";
+    const a = Buffer.from(String(req.headers["asaas-access-token"] || "")), b = Buffer.from(tk);
+    if (!tk || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return send(res, 401, { ok: false });
+    const ev = await readBody(req, 1e6);
+    return send(res, 200, { ok: true, r: await webhook(db, ev, nowBR().date) });
+  }
   if (p === "/api/login" && req.method === "POST") {
     const { usuario, senha } = await readBody(req, 1e4);
     if (!SENHA) return send(res, 500, { ok: false, erro: "Falta configurar APP_SENHA no Railway" });
@@ -492,13 +546,17 @@ async function api(req, res, url) {
     }
     falhas.delete(chaves[0]);
     await db.query("update usuarios set ultimo_acesso=now() where id=$1", [u.id]);
-    return send(res, 200, { ok: true, token: makeToken(u), usuario: publico(u) });
+    return send(res, 200, { ok: true, token: makeToken(u), usuario: publico(u), plano: plano(u, nowBR().date) });
   }
   const auth = (req.headers.authorization || "").replace(/^Bearer /, "") || url.searchParams.get("t");
   const eu = await tokenUser(auth);
   if (!eu) return send(res, 401, { ok: false, erro: "Entre de novo com seu usuário e senha" });
   const uid = eu.id;
   if (eu.renovar) res.setHeader("X-Token", makeToken(eu)); // quem usa todo dia não precisa entrar de novo
+  // teste ou mensalidade vencidos: entra e vê tudo, mas não muda nada até pagar
+  const meuPlano = plano(eu, nowBR().date);
+  if (meuPlano.bloqueado && req.method !== "GET" && BLOQUEIA.test(p))
+    return send(res, 402, { ok: false, erro: meuPlano.pagou ? "Sua mensalidade está em aberto. Pague para voltar a salvar." : "Seu teste grátis acabou. Assine para continuar usando.", plano: meuPlano });
 
   // sai de todos os outros aparelhos; este continua com um login novo
   if (p === "/api/sair-outros" && req.method === "POST") {
@@ -508,7 +566,35 @@ async function api(req, res, url) {
 
   if (p === "/api/eu") {
     db.query("update usuarios set ultimo_acesso=now() where id=$1", [uid]).catch(() => {});
-    return send(res, 200, { ok: true, usuario: publico(eu) });
+    return send(res, 200, { ok: true, usuario: publico(eu), plano: meuPlano });
+  }
+  /* ---------- assinatura (Asaas) ---------- */
+  if (p === "/api/assinatura") {
+    if (req.method === "GET") {
+      let cobranca = null;
+      try { cobranca = await linkEmAberto(eu.asaas_assinatura); } catch {}
+      return send(res, 200, { ok: true, plano: meuPlano, cobranca, doc: eu.doc ? eu.doc.slice(0, 3) + "•••" + eu.doc.slice(-2) : "", email: eu.email || "" });
+    }
+    if (req.method === "POST") {
+      const b = await readBody(req, 1e4);
+      const doc = String(b.doc || "").replace(/\D/g, ""), email = String(b.email || "").trim().slice(0, 120);
+      if (doc && !(cpfOk(doc) || cnpjOk(doc))) return send(res, 400, { ok: false, erro: "CPF ou CNPJ inválido. Confira os números." });
+      if (!doc && !eu.doc) return send(res, 400, { ok: false, erro: "Coloque o seu CPF ou CNPJ. O Asaas pede para emitir a cobrança." });
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { ok: false, erro: "E-mail inválido" });
+      if (doc || email) await db.query("update usuarios set doc=coalesce($2, doc), email=coalesce($3, email) where id=$1", [uid, doc || null, email || null]);
+      try {
+        const r = await assinar(db, { ...eu, doc: doc || eu.doc, email: email || eu.email }, nowBR().date, { doc, email });
+        return send(res, 200, { ok: true, cobranca: r.link });
+      } catch (e) {
+        if (e.asaas) return send(res, 502, { ok: false, erro: e.status >= 500 ? "O Asaas não respondeu agora. Tente de novo em alguns minutos." : "O Asaas recusou: " + e.message });
+        if (e.status) return send(res, e.status, { ok: false, erro: e.message });
+        throw e;
+      }
+    }
+    if (req.method === "DELETE") {
+      await cancelar(db, eu);
+      return send(res, 200, { ok: true });
+    }
   }
   // a própria conta troca a senha; os outros aparelhos dela precisam entrar de novo
   if (p === "/api/senha" && req.method === "POST") {
@@ -526,10 +612,11 @@ async function api(req, res, url) {
   if (p.startsWith("/api/usuarios")) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/usuarios" && req.method === "GET") {
-      const r = await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso,
+      const r = await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone,
         coalesce(jsonb_array_length(e.dados->'clients'),0) as clientes, coalesce(jsonb_array_length(e.dados->'loans'),0) as emprestimos
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`);
-      return send(res, 200, { ok: true, usuarios: r.rows });
+      const { date } = nowBR();
+      return send(res, 200, { ok: true, usuarios: r.rows.map(u => { const pl = plano(u, date); delete u.asaas_assinatura; delete u.pagou_em; return { ...u, plano: pl }; }) });
     }
     if (p === "/api/usuarios" && req.method === "POST") {
       const b = await readBody(req, 1e4);
@@ -558,6 +645,15 @@ async function api(req, res, url) {
       if (b.ativo !== undefined) await db.query("update usuarios set ativo=$2 where id=$1", [id, !!b.ativo]);
       if (b.desconectar) await db.query("update usuarios set sessao=sessao+1 where id=$1", [id]); // sai de todos os aparelhos
       if (b.nome) await db.query("update usuarios set nome=$2 where id=$1", [id, String(b.nome).trim().slice(0, 80)]);
+      // passa a cobrar (começa um teste de TESTE_DIAS se ainda não tinha prazo) ou deixa isento
+      if (b.cobrar !== undefined) await db.query("update usuarios set cobrar=$2, liberado_ate=case when $2 and liberado_ate is null then $3 else liberado_ate end where id=$1", [id, !!b.cobrar, somaDias(nowBR().date, TESTE_DIAS)]);
+      // dias de presente: contam a partir de hoje ou do fim do prazo atual, o que for mais tarde
+      if (b.dias !== undefined) {
+        const n = Math.trunc(Number(b.dias));
+        if (!(n >= -365 && n <= 365 && n)) return send(res, 400, { ok: false, erro: "Coloque de 1 a 365 dias" });
+        const { date } = nowBR(), cur = (await db.query("select liberado_ate from usuarios where id=$1", [id])).rows[0].liberado_ate;
+        await db.query("update usuarios set liberado_ate=$2 where id=$1", [id, somaDias(cur && cur > date ? cur : date, n)]);
+      }
       return send(res, 200, { ok: true });
     }
     return send(res, 404, { ok: false, erro: "Caminho desconhecido" });
@@ -568,7 +664,7 @@ async function api(req, res, url) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/admin/contas") {
       const { date } = nowBR();
-      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado,
+      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone,
         e.dados->'clients' as clients, e.dados->'loans' as loans, e.dados->'payments' as payments, e.dados->'settings' as settings
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`)).rows;
       const hoje = Object.fromEntries((await db.query("select usuario, count(*)::int as n from enviados where dia=$1 group by usuario", [date])).rows.map(r => [r.usuario, r.n]));
@@ -578,6 +674,7 @@ async function api(req, res, url) {
         const cfg = config({ settings: u.settings }, u);
         return {
           id: u.id, login: u.login, nome: u.nome, admin: u.admin, ativo: u.ativo, criado: u.criado, ultimo_acesso: u.ultimo_acesso, atualizado: u.atualizado,
+          plano: plano(u, date), fone: u.fone || "",
           whats: !!instanciaDe(u), envio: { ligado: cfg.ligado, horario: cfg.horario }, enviadosHoje: hoje[u.id] || 0,
           clients: u.clients || [], loans: u.loans || [], payments: u.payments || []
         };
@@ -592,6 +689,29 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true, whats: out });
     }
     return send(res, 404, { ok: false, erro: "Caminho desconhecido" });
+  }
+
+  /* ---------- suporte com IA: só a conversa vai para a IA, nunca os dados dos clientes ---------- */
+  if (p === "/api/suporte") {
+    const { date } = nowBR();
+    const usadas = async () => ((await db.query("select n from suporte_uso where usuario=$1 and dia=$2", [uid, date])).rows[0] || { n: 0 }).n;
+    if (req.method === "GET") return send(res, 200, { ok: true, ativo: suporteOk(), contato: contatoSuporte(), restantes: Math.max(0, LIMITE_SUPORTE - await usadas()) });
+    if (req.method === "POST") {
+      const b = await readBody(req, 1e5);
+      if (!suporteOk()) return send(res, 503, { ok: false, erro: "O suporte com IA ainda não foi ligado no servidor." });
+      const ult = Array.isArray(b.mensagens) && b.mensagens[b.mensagens.length - 1];
+      if (!ult || ult.role !== "user" || !String(ult.content || "").trim()) return send(res, 400, { ok: false, erro: "Escreva a sua pergunta." }); // não gasta pergunta
+      const n = (await db.query(`insert into suporte_uso (usuario, dia, n) values ($1,$2,1)
+        on conflict (usuario, dia) do update set n=suporte_uso.n+1 returning n`, [uid, date])).rows[0].n;
+      if (n > LIMITE_SUPORTE) return send(res, 429, { ok: false, erro: "Você já fez " + LIMITE_SUPORTE + " perguntas hoje. Amanhã libera de novo." });
+      try {
+        const resposta = await responder(b.mensagens, eu);
+        return send(res, 200, { ok: true, resposta, restantes: LIMITE_SUPORTE - n });
+      } catch (e) {
+        await db.query("update suporte_uso set n=greatest(n-1,0) where usuario=$1 and dia=$2", [uid, date]).catch(() => {}); // erro não gasta pergunta
+        return send(res, e.status || 500, { ok: false, erro: e.message });
+      }
+    }
   }
 
   if (p === "/api/consulta" && req.method === "POST") {
@@ -700,7 +820,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     // o próprio app também fica disponível no endereço do Railway
-    const f = url.pathname === "/" ? "/index.html" : url.pathname.replace(/\/+$/, "") === "/admin" ? "/admin.html" : url.pathname.replace(/\/+$/, "") === "/conheca" ? "/conheca.html" : /^\/c\/[\w-]+$/.test(url.pathname) ? "/cadastro.html" : url.pathname;
+    const f = url.pathname === "/" ? "/index.html" : url.pathname.replace(/\/+$/, "") === "/admin" ? "/admin.html" : url.pathname.replace(/\/+$/, "") === "/conheca" ? "/conheca.html" : url.pathname.replace(/\/+$/, "") === "/teste" ? "/teste.html" : /^\/c\/[\w-]+$/.test(url.pathname) ? "/cadastro.html" : url.pathname;
     if (!PUBLIC.has(f)) { res.writeHead(404); return res.end("Não encontrado"); }
     let body = await fs.readFile(path.join(ROOT, f));
     // avisa o app que ele está no servidor: endereço e opções vêm das variáveis do Railway
