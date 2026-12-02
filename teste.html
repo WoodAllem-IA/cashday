@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Criar conta · CashDay</title>
+<meta name="description" content="Crie sua conta no CashDay e teste 30 dias grátis.">
+<meta name="theme-color" content="#0B1511">
+<link rel="icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --bg:#0B1511; --card:#15241D; --line:#26392F; --ink:#E9F2ED; --muted:#98ABA2;
+  --accent:#3BBF8A; --accent-ink:#06130D; --accent-soft:#183428; --late:#F07A63;
+  --display:"Bricolage Grotesque",ui-rounded,system-ui,sans-serif;
+  --body:"Figtree",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(700px 360px at 50% 0,rgba(59,191,138,.16),transparent 70%),var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh}
+h1{font-family:var(--display);font-size:clamp(28px,7vw,36px);line-height:1.1;letter-spacing:-.015em;margin:0}
+main{max-width:440px;margin:0 auto;padding:28px 16px 48px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-family:var(--display);font-weight:800;font-size:20px;margin-bottom:28px}
+.brand img{width:36px;height:36px;border-radius:10px}
+.sub{color:var(--muted);margin:10px 0 24px}
+.sub b{color:var(--ink)}
+form{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;gap:16px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:13px 14px;outline:none}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,191,138,.2)}
+.hint{color:var(--muted);font-size:13.5px;margin-top:5px}
+.btn{width:100%;font:inherit;font-weight:700;font-size:17px;padding:15px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn:disabled{opacity:.6;cursor:wait}
+.err{color:var(--late);font-weight:600;font-size:15px}
+.foot{color:var(--muted);font-size:14px;text-align:center;margin-top:18px}
+.foot a{color:var(--accent);font-weight:600}
+.pts{list-style:none;padding:0;margin:0 0 22px;display:grid;gap:6px;color:var(--muted);font-size:15px}
+.pts li::before{content:"✓";color:var(--accent);font-weight:800;margin-right:8px}
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="/conheca"><img src="/icon-192.png" alt="">CashDay</a>
+  <h1>Teste 30 dias grátis</h1>
+  <p class="sub">Crie sua conta em 1 minuto. <b>Não precisa de cartão.</b> Depois do teste, R$ 97 por mês se quiser continuar.</p>
+  <ul class="pts">
+    <li>Tudo liberado durante o teste</li>
+    <li>Sem fidelidade, cancele quando quiser</li>
+  </ul>
+  <form id="f" novalidate>
+    <div><label for="nome">Seu nome</label><input id="nome" autocomplete="name" required></div>
+    <div><label for="fone">Seu WhatsApp com DDD</label><input id="fone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required></div>
+    <div><label for="login">Usuário para entrar</label><input id="login" autocapitalize="off" autocorrect="off" autocomplete="username" placeholder="ex.: joao" required><div class="hint">Letras e números, sem espaço.</div></div>
+    <div><label for="senha">Senha</label><input id="senha" type="password" autocomplete="new-password" required><div class="hint">Mínimo 8, com letras e números.</div></div>
+    <div class="err" id="err" role="alert" hidden></div>
+    <button class="btn" id="go">Criar conta e começar</button>
+  </form>
+  <p class="foot">Já tem conta? <a href="/">Entrar</a></p>
+</main>
+<script>
+var $ = function (s) { return document.querySelector(s); };
+$("#fone").addEventListener("input", function (e) {
+  var d = e.target.value.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "").slice(0, 11), o = d;
+  if (d.length > 2) o = "(" + d.slice(0, 2) + ") " + d.slice(2);
+  if (d.length > 6) o = "(" + d.slice(0, 2) + ") " + d.slice(2, d.length - 4) + "-" + d.slice(-4);
+  e.target.value = o;
+});
+$("#login").addEventListener("input", function (e) { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ""); });
+$("#f").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var err = $("#err"), go = $("#go");
+  err.hidden = true; go.disabled = true; go.textContent = "Criando sua conta...";
+  try {
+    var r = await fetch("/api/criar-conta", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nome: $("#nome").value, fone: $("#fone").value, login: $("#login").value, senha: $("#senha").value }) });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok || !j.ok) throw new Error(j.erro || "Não deu certo agora. Tente de novo.");
+    // já entra no app com a conta nova
+    try { localStorage.setItem("cashday-nuvem", JSON.stringify({ url: location.origin, token: j.token, versao: 0, user: j.usuario, dono: j.usuario.id, login: j.usuario.login })); } catch (x) {}
+    location.href = "/?bemvindo=1";
+  } catch (x) {
+    err.textContent = x.message; err.hidden = false; go.disabled = false; go.textContent = "Criar conta e começar";
+  }
+});
+</script>
+</body>
+</html>

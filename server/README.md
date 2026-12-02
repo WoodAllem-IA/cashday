@@ -66,3 +66,27 @@ Dentro do app (botão **?** no topo, ou Ajustes > Ajuda) o usuário tira dúvida
 - **Opcionais:** `SUPORTE_LIMITE_DIA` (perguntas por usuário por dia, padrão 40), `SUPORTE_MODELO` (padrão `claude-opus-5-5`) e `SUPORTE_WHATSAPP` (número com DDD de uma pessoa do suporte; aparece o botão "Falar com uma pessoa").
 - **Privacidade:** a IA recebe só a conversa e o nome do usuário. Nunca recebe os clientes, os empréstimos nem os valores da conta. A conversa fica só no aparelho e some ao recarregar a página.
 - **Custo:** cada pergunta é cobrada pela Anthropic, por uso. Acompanhe e coloque um limite de gasto no console da Anthropic.
+
+## Assinatura e pagamento (Asaas)
+
+Plano único de R$ 97/mês com 30 dias de teste grátis. O código fica em `server/pagamento.js`.
+
+**Como funciona**
+- A página de vendas (`/conheca`) leva para `/teste`, onde a pessoa cria a conta (nome, WhatsApp, usuário e senha) e já entra no app, com 30 dias de teste. No máximo 3 contas por IP por hora.
+- No app, o aviso no topo e Ajustes > Seu plano mostram os dias que faltam. "Assinar" pede o CPF ou CNPJ, cria o cliente e a assinatura mensal no Asaas (Pix, boleto ou cartão, à escolha da pessoa) e abre a página de pagamento. A 1ª mensalidade vence no fim do teste.
+- Quando o Asaas avisa que o pagamento caiu (webhook), a conta fica liberada até 1 mês depois do vencimento pago.
+- Venceu sem pagar: 3 dias de tolerância. Depois disso a conta entra e vê tudo, mas não salva mudanças, não manda mensagens e o robô para de cobrar os clientes dela. Nada é apagado.
+- Contas que já existiam e as criadas pelo administrador ficam **isentas**. No painel do administrador, dentro da conta: "Passar a cobrar" / "Deixar isento" e "Dar dias".
+
+**Ligar (uma vez)**
+1. Crie a conta em asaas.com e envie os documentos para aprovação.
+2. No Asaas: Integrações > Chaves de API > gerar chave. Coloque em `ASAAS_API_KEY` nas Variables do Railway.
+3. Invente um código comprido (ex.: 30 letras e números) e coloque em `ASAAS_WEBHOOK_TOKEN` no Railway.
+4. No Asaas: Integrações > Webhooks > adicionar:
+   - URL: `https://cashday.top/api/asaas`
+   - Token de autenticação: o mesmo código do passo 3
+   - Eventos de cobrança: pelo menos "Cobrança confirmada" (PAYMENT_CONFIRMED) e "Cobrança recebida" (PAYMENT_RECEIVED)
+   - Fila de sincronização ativada, versão da API v3
+5. Para testar antes com dinheiro de mentira: crie uma conta em sandbox.asaas.com, use a chave de lá e coloque `ASAAS_URL=https://api-sandbox.asaas.com/v3`. Depois troque pela chave de produção e apague `ASAAS_URL`.
+
+**Opcionais:** `PLANO_VALOR` (padrão 97), `TESTE_DIAS` (padrão 30), `TOLERANCIA_DIAS` (padrão 3). Mudar o valor só vale para assinaturas novas; as que já existem mudam pelo painel do Asaas.

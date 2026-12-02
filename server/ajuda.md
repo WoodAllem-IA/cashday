@@ -81,8 +81,21 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 - Pagou em dia: porcentagem dos pagamentos do período feitos sem atraso.
 - Também mostra um gráfico por mês (ou por dia) e listas de maiores devedores, melhores clientes e clientes com atrasos recorrentes.
 
+## Plano, teste grátis e pagamento
+- Plano único: R$ 97 por mês, com tudo incluído e sem limite de clientes.
+- Teste grátis: quem cria a conta pela página de vendas (botão "Testar 30 dias grátis") usa tudo de graça por 30 dias, sem cartão.
+- Ver a situação: Ajustes > Seu plano. Durante o teste aparece um aviso no topo com os dias que faltam.
+- Assinar: toque em "Assinar" (no aviso do topo ou em Ajustes > Seu plano), coloque o CPF ou CNPJ (o e-mail é opcional) e toque em "Assinar por R$ 97 por mês". Abre a página de pagamento do Asaas, a empresa que faz a cobrança, onde dá para pagar por Pix, boleto ou cartão.
+- Assinando durante o teste, a primeira mensalidade só vence quando o teste acabar. Não perde nenhum dia.
+- Depois, a mensalidade é cobrada todo mês pelo Asaas. A cobrança em aberto aparece em Ajustes > Seu plano > "Pagar".
+- Pagou e ainda não liberou: Pix costuma cair em minutos; boleto pode levar até 3 dias úteis. Toque em "Já paguei, atualizar". Se demorar mais que isso, fale com o suporte humano.
+- Venceu e não pagou: ainda dá para usar normalmente por 3 dias. Depois disso a conta continua entrando e mostrando todos os dados, mas não salva mudanças (cadastrar, receber, editar) e a cobrança automática pelo WhatsApp para. Nada é apagado. Pagando, tudo volta a funcionar.
+- Cancelar: Ajustes > Seu plano > "Cancelar assinatura". As próximas mensalidades deixam de ser cobradas e você usa até o fim do período já pago.
+- Contas criadas pelo administrador podem ser isentas de mensalidade; nesse caso não aparece "Seu plano".
+- Reembolso, nota fiscal, troca de forma de pagamento ou valores diferentes: isso é com o suporte humano do CashDay.
+
 ## Conta, senha e segurança
-- Entrar: com o usuário e a senha que o administrador do CashDay criou.
+- Entrar: com o usuário e a senha criados na página de vendas (teste grátis) ou pelo administrador do CashDay.
 - Esqueceu a senha: o administrador troca a senha para você. Não existe recuperação automática por e-mail.
 - Trocar a própria senha: Ajustes > Sua conta > Trocar senha. A senha precisa ter pelo menos 8 caracteres, com letras e números, e não pode ser uma senha comum (como 12345678 ou senha123) nem conter o seu nome ou usuário. Nos outros aparelhos será preciso entrar de novo.
 - Senha errada várias vezes: depois de 5 erros seguidos, o login fica travado por 15 minutos.
@@ -98,4 +111,5 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 
 ## Administrador
 - O administrador cadastra usuários (Ajustes > Administração > Cadastrar usuário), troca senhas, bloqueia, desbloqueia e desconecta usuários (Ver usuários).
+- No painel do administrador, cada conta mostra o plano (Teste, Pago, Vencido ou Isento). Dentro da conta: "Dar dias" aumenta (ou diminui) o prazo e "Passar a cobrar" / "Deixar isento" muda se a conta paga mensalidade.
 - O painel do administrador (Ajustes > Administração > Abrir painel do administrador) mostra todas as contas, clientes, empréstimos e envios.

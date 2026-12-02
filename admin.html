@@ -250,6 +250,17 @@ function whatsTag(id){
 }
 const envioTag=c=>c.envio.ligado?'<span class="tag ok">Ligado · '+esc(c.envio.horario)+'</span>':'<span class="tag">Desligado</span>';
 const statusTag=c=>c.admin?'<span class="tag ok">Administrador</span>':c.ativo?'<span class="tag ok">Ativa</span>':'<span class="tag bad">Bloqueada</span>';
+// teste grátis e mensalidade (Asaas)
+const PL_ORD={bloqueado:0,atrasado:1,teste:2,ativo:3,isento:4};
+function planoTag(c){
+  const p=c.plano||{situacao:"isento"},ate=p.ate?fmtD(p.ate):"";
+  if(c.admin)return '<span class="tag">-</span>';
+  if(p.situacao==="isento")return '<span class="tag">Isento</span>';
+  if(p.situacao==="teste")return '<span class="tag warn">Teste até '+ate+'</span>';
+  if(p.situacao==="ativo")return '<span class="tag ok">Pago até '+ate+'</span>';
+  if(p.situacao==="atrasado")return '<span class="tag bad">Venceu '+ate+'</span>';
+  return '<span class="tag bad">Sem acesso desde '+ate+'</span>';
+}
 const contaCell=c=>'<b>'+esc(c.nome)+'</b><span class="sub">'+esc(c.login)+'</span>';
 
 /* ---------- telas ---------- */
@@ -260,6 +271,7 @@ function vContas(){
   return '<div class="head"><div><h2>Contas</h2><p>'+cs.length+' contas · '+cs.filter(c=>c.ativo).length+' ativas · dados de '+fmtD(today())+'</p></div>'+
     '<div class="tools"><input class="search" id="q" placeholder="Buscar conta" value="'+esc(V.q)+'"><button class="btn pri" data-act="nova">Cadastrar usuário</button></div></div>'+
    '<div class="kpis">'+
+    kpi("Assinantes",cs.filter(c=>c.plano&&c.plano.situacao==="ativo").length,cs.filter(c=>c.plano&&c.plano.situacao==="teste").length+" em teste · "+cs.filter(c=>c.plano&&(c.plano.situacao==="atrasado"||c.plano.situacao==="bloqueado")).length+" vencidos","good")+
     kpi("Clientes",sum(c=>c.clients.length),"em todas as contas")+
     kpi("Empréstimos abertos",sum(c=>c.open.length),sum(c=>c.vencemHoje)+" vencem hoje")+
     kpi("Valor na rua",brl(sum(c=>c.naRua)),"falta receber")+
@@ -270,6 +282,7 @@ function vContas(){
    '<div class="card">'+tabela("contas",[
      {k:"nome",t:"Conta",h:contaCell},
      {k:"status",t:"Situação",v:c=>c.admin?0:c.ativo?1:2,h:statusTag},
+     {k:"plano",t:"Plano",v:c=>c.admin?9:PL_ORD[(c.plano||{}).situacao]??5,h:planoTag},
      {k:"whats",t:"WhatsApp",v:c=>W&&W[c.id]?W[c.id].estado:"",h:c=>whatsTag(c.id)},
      {k:"envio",t:"Envio automático",v:c=>c.envio.ligado?c.envio.horario:"9999",h:envioTag},
      {k:"cli",t:"Clientes",n:1,v:c=>c.clients.length},
@@ -286,8 +299,8 @@ function vConta(id){
   const c=D.contas.find(x=>x.id===id);if(!c){V.conta=null;return vContas()}
   const log=D.log.filter(x=>x.usuario===c.id);
   return '<button class="back" data-act="voltar">← Todas as contas</button>'+
-   '<div class="head"><div><h2>'+esc(c.nome)+'</h2><div class="meta">'+statusTag(c)+whatsTag(c.id)+'<span class="tag">Usuário: '+esc(c.login)+'</span><span class="tag">Envio: '+(c.envio.ligado?"ligado às "+esc(c.envio.horario):"desligado")+'</span><span class="tag">Último acesso: '+esc(quando(c.ultimo_acesso))+'</span></div></div>'+
-    (c.admin?'':'<div class="tools"><button class="btn ghost" data-act="senha" data-u="'+c.id+'">Trocar senha</button><button class="btn ghost" data-act="desc" data-u="'+c.id+'">Desconectar</button><button class="btn '+(c.ativo?"danger":"sec")+'" data-act="bloq" data-u="'+c.id+'">'+(c.ativo?"Bloquear":"Desbloquear")+'</button></div>')+'</div>'+
+   '<div class="head"><div><h2>'+esc(c.nome)+'</h2><div class="meta">'+statusTag(c)+planoTag(c)+whatsTag(c.id)+(c.fone?'<a class="tag" href="https://wa.me/'+esc(c.fone)+'" target="_blank" rel="noopener">WhatsApp: '+esc(c.fone)+'</a>':'')+'<span class="tag">Usuário: '+esc(c.login)+'</span><span class="tag">Envio: '+(c.envio.ligado?"ligado às "+esc(c.envio.horario):"desligado")+'</span><span class="tag">Último acesso: '+esc(quando(c.ultimo_acesso))+'</span></div></div>'+
+    (c.admin?'':'<div class="tools"><button class="btn ghost" data-act="dias" data-u="'+c.id+'">Dar dias</button><button class="btn ghost" data-act="cobrar" data-u="'+c.id+'">'+((c.plano||{}).situacao==="isento"?"Passar a cobrar":"Deixar isento")+'</button><button class="btn ghost" data-act="senha" data-u="'+c.id+'">Trocar senha</button><button class="btn ghost" data-act="desc" data-u="'+c.id+'">Desconectar</button><button class="btn '+(c.ativo?"danger":"sec")+'" data-act="bloq" data-u="'+c.id+'">'+(c.ativo?"Bloquear":"Desbloquear")+'</button></div>')+'</div>'+
    '<div class="kpis">'+
     kpi("Clientes",c.clients.length,c.loans.length+" empréstimos no total")+
     kpi("Empréstimos abertos",c.open.length,c.vencemHoje+" vencem hoje")+
@@ -417,6 +430,17 @@ function bloq(id){
    async()=>{await api("/api/usuarios/"+id,{method:"PUT",body:{ativo:!c.ativo}});toast(c.ativo?c.nome+" bloqueado":c.nome+" desbloqueado");carregar()});
 }
 
+function dias(id){
+  const c=D.contas.find(x=>x.id===id),p=c.plano||{};
+  dialogo('<h3>Dar dias para '+esc(c.nome)+'</h3><p class="note" style="margin:0">'+(p.ate?'Hoje a conta está liberada até '+fmtD(p.ate)+'. ':'')+'Os dias contam a partir do fim do prazo atual (ou de hoje, se já venceu). Use número negativo para tirar dias.'+(p.situacao==="isento"?' Esta conta está isenta: os dias só valem se ela passar a ser cobrada.':'')+'</p>'+
+   '<div class="f"><label for="u-dias">Quantos dias</label><input id="u-dias" type="number" inputmode="numeric" required value="30" min="-365" max="365"></div>'+botoes("Salvar"),
+   async()=>{await api("/api/usuarios/"+id,{method:"PUT",body:{dias:Number($("#u-dias").value)}});toast("Prazo de "+c.nome+" atualizado");carregar()});
+}
+function cobrar(id){
+  const c=D.contas.find(x=>x.id===id),isento=(c.plano||{}).situacao==="isento";
+  dialogo('<h3>'+(isento?"Passar a cobrar ":"Deixar isento: ")+esc(c.nome)+'?</h3><p class="note" style="margin:0">'+(isento?"A conta entra no plano pago. Se ainda não tinha prazo, ganha o teste grátis a partir de hoje. Quando o prazo acabar sem pagamento, ela continua vendo os dados mas não consegue mudar nada, e o robô para de cobrar.":"A conta passa a usar o CashDay sem pagar, sem prazo. Se tiver assinatura no Asaas, ela continua lá: cancele pelo painel do Asaas se for o caso.")+'</p>'+botoes(isento?"Passar a cobrar":"Deixar isento"),
+   async()=>{await api("/api/usuarios/"+id,{method:"PUT",body:{cobrar:isento}});toast("Pronto");carregar()});
+}
 function desc(id){
   const c=D.contas.find(x=>x.id===id);
   dialogo('<h3>Desconectar '+esc(c.nome)+'?</h3><p class="note" style="margin:0">A pessoa sai de todos os aparelhos e precisa entrar de novo com o usuário e a senha. Use se ela perdeu o celular ou desconfia que alguém entrou na conta.</p>'+botoes("Desconectar"),
@@ -437,6 +461,8 @@ document.addEventListener("click",e=>{
   else if(a==="senha")senha(Number(t.dataset.u));
   else if(a==="bloq")bloq(Number(t.dataset.u));
   else if(a==="desc")desc(Number(t.dataset.u));
+  else if(a==="dias")dias(Number(t.dataset.u));
+  else if(a==="cobrar")cobrar(Number(t.dataset.u));
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.go)e.target.click()});
 document.addEventListener("input",e=>{if(e.target.id==="q"){V.q=e.target.value;render()}});
