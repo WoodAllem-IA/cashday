@@ -32,7 +32,8 @@ export const TESTE_DIAS = Math.round(num("TESTE_DIAS", 30));
 export const TOLERANCIA_DIAS = Math.round(num("TOLERANCIA_DIAS", 3));
 export const asaasOk = () => !!env("ASAAS_API_KEY");
 export const pixOk = () => !!env("PIX_CHAVE");
-export const modoPagamento = () => (asaasOk() ? "asaas" : pixOk() ? "pix" : "");
+// ordem: Asaas (assinatura automática) > Pepper (Pix automático, veja server/pepper.js) > Pix manual
+export const modoPagamento = () => (asaasOk() ? "asaas" : env("PEPPER_TOKEN") && env("PEPPER_OFERTA") ? "pepper" : pixOk() ? "pix" : "");
 const BASE = () => (env("ASAAS_URL") || "https://api.asaas.com/v3").replace(/\/+$/, "");
 
 /* ---------- datas no formato AAAA-MM-DD (texto, sem fuso) ---------- */

@@ -86,7 +86,8 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 - Teste grátis: quem cria a conta pela página de vendas (botão "Testar 30 dias grátis") usa tudo de graça por 30 dias, sem cartão.
 - Ver a situação: Ajustes > Seu plano. Durante o teste aparece um aviso no topo com os dias que faltam.
 - Pagar: toque em "Assinar" ou "Pagar com Pix" (no aviso do topo ou em Ajustes > Seu plano). Aparece o QR code do Pix e o código Pix copia e cola, já com o valor de R$ 97. No app do banco, escolha Pix e leia o QR code, ou toque em "Copiar código Pix" e cole no banco.
-- Depois de pagar, toque em "Já paguei, mandar comprovante". Abre o WhatsApp do CashDay com a mensagem pronta: é só anexar o comprovante e enviar. Assim que o pagamento for conferido, a conta é liberada por mais 1 mês (normalmente no mesmo dia).
+- Se aparecer o botão "Gerar Pix de R$ 97": coloque o CPF ou CNPJ e o e-mail e toque nele para criar o Pix. Nesse caso a liberação é automática: assim que o Pix cai, a conta é liberada por mais 1 mês, em segundos, sem precisar mandar comprovante. Se não liberar sozinho, toque em "Já paguei, conferir". Um Pix gerado vale para pagar logo; se passar muito tempo, gere outro.
+- Se aparecer o botão "Já paguei, mandar comprovante" (Pix manual): depois de pagar, toque nele. Abre o WhatsApp do CashDay com a mensagem pronta: é só anexar o comprovante e enviar. Assim que o pagamento for conferido, a conta é liberada por mais 1 mês (normalmente no mesmo dia).
 - Pagando durante o teste, não perde nenhum dia: o mês pago começa quando o teste acaba.
 - A mensalidade não é cobrada sozinha: todo mês, perto do vencimento, aparece o aviso no topo para pagar de novo pelo mesmo caminho.
 - Pagou e ainda não liberou: confira se mandou o comprovante pelo WhatsApp. Se já mandou, aguarde a conferência ou fale com o suporte humano.

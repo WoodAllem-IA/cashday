@@ -12,6 +12,8 @@
 //   CONSULTA_LIMITE_DIA  (opcional) quantas consultas de CPF cada conta pode fazer por dia (padrão 50)
 //   ANTHROPIC_API_KEY    (opcional) liga o suporte com IA dentro do app; veja server/suporte.js
 //   ASAAS_API_KEY        (opcional) liga a assinatura paga pelo Asaas; veja server/pagamento.js
+//   PEPPER_TOKEN         (opcional) liga o Pix automático pela Pepper; veja server/pepper.js
+//   PIX_CHAVE            (opcional) Pix manual na chave da empresa; veja server/pagamento.js
 // Cada conta tem a própria instância na Evolution e conecta o WhatsApp dela pelo QR Code no app.
 import http from "node:http";
 import crypto from "node:crypto";
@@ -22,6 +24,7 @@ import pg from "pg";
 import { message, pending, nowBR, sendWhats } from "../robo/src/index.js";
 import { responder, suporteOk, contatoSuporte, LIMITE_SUPORTE } from "./suporte.js";
 import { plano, assinar, linkEmAberto, cancelar, webhook, cnpjOk, somaDias, TESTE_DIAS, PLANO_VALOR, modoPagamento, pixDaConta, confirmarPix } from "./pagamento.js";
+import { pixAberto, gerarPix, conferir, conferirConta, assinaturaOk, hashesDo } from "./pepper.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const SENHA = process.env.APP_SENHA || "";
@@ -474,6 +477,12 @@ const send = (res, code, obj, headers) => { res.writeHead(code, { ...CORS, "Cont
    Começa no teste grátis. No máximo 3 contas por IP a cada hora. */
 const BLOQUEIA = /^\/api\/(estado|arquivos|convites|consulta|whats\/(conectar|enviar)|robo\/(rodar|teste))/;
 const novas = new Map(); // ip -> [horários]
+const conferiu = new Map(); // usuário -> última vez que tocou em "Já paguei" (Pepper)
+async function readRaw(req, limit) {
+  const chunks = []; let n = 0;
+  for await (const c of req) { n += c.length; if (n > limit) throw Object.assign(new Error("Grande demais"), { code: 413 }); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
 async function criarConta(req, res) {
   const ip = ipDe(req) || "?", agora = Date.now();
   const ts = (novas.get(ip) || []).filter(t => agora - t < 3600e3);
@@ -532,6 +541,15 @@ async function api(req, res, url) {
     const ev = await readBody(req, 1e6);
     return send(res, 200, { ok: true, r: await webhook(db, ev, nowBR().date) });
   }
+  // aviso da Pepper: o pagamento só vale depois de consultar a transação na API
+  if (p === "/api/pepper" && req.method === "POST") {
+    const bruto = await readRaw(req, 1e6);
+    if (!assinaturaOk(bruto, req.headers["x-webhook-signature"])) return send(res, 401, { ok: false });
+    let ev = {}; try { ev = JSON.parse(bruto.toString("utf8")); } catch {}
+    const out = [];
+    for (const h of hashesDo(ev)) out.push(await conferir(db, h, nowBR().date).catch(e => "erro: " + e.message));
+    return send(res, 200, { ok: true, r: out });
+  }
   if (p === "/api/login" && req.method === "POST") {
     const { usuario, senha } = await readBody(req, 1e4);
     if (!SENHA) return send(res, 500, { ok: false, erro: "Falta configurar APP_SENHA no Railway" });
@@ -572,6 +590,15 @@ async function api(req, res, url) {
   /* ---------- assinatura (Asaas automático ou Pix manual) ---------- */
   // Pix manual: a pessoa avisa que pagou; aparece para o administrador confirmar
   if (p === "/api/assinatura/paguei" && req.method === "POST") {
+    if (modoPagamento() === "pepper") { // confere na Pepper na hora
+      const ult = conferiu.get(uid) || 0;
+      if (Date.now() - ult < 10e3) return send(res, 429, { ok: false, erro: "Espere alguns segundos e tente de novo." });
+      conferiu.set(uid, Date.now());
+      let liberado = null;
+      try { liberado = await conferirConta(db, uid, nowBR().date); } catch (e) { if (!e.pepper) throw e; return send(res, 502, { ok: false, erro: "Não consegui conferir agora. Tente de novo em alguns minutos." }); }
+      const fresco = (await db.query("select * from usuarios where id=$1", [uid])).rows[0];
+      return send(res, 200, { ok: true, liberado: !!liberado, plano: plano(fresco, nowBR().date) });
+    }
     if (modoPagamento() !== "pix") return send(res, 400, { ok: false, erro: "Pagamento por Pix manual não está ligado" });
     await db.query("update usuarios set aviso_pago_em=now() where id=$1", [uid]);
     return send(res, 200, { ok: true });
@@ -580,7 +607,8 @@ async function api(req, res, url) {
     if (req.method === "GET") {
       let cobranca = null;
       try { cobranca = await linkEmAberto(eu.asaas_assinatura); } catch {}
-      const pix = modoPagamento() === "pix" && !eu.admin && eu.cobrar ? await pixDaConta(eu) : null;
+      const modo = modoPagamento(), cobra = !eu.admin && eu.cobrar;
+      const pix = !cobra ? null : modo === "pix" ? await pixDaConta(eu) : modo === "pepper" ? await pixAberto(db, uid) : null;
       return send(res, 200, { ok: true, plano: meuPlano, cobranca, pix, doc: eu.doc ? eu.doc.slice(0, 3) + "•••" + eu.doc.slice(-2) : "", email: eu.email || "" });
     }
     if (req.method === "POST") {
@@ -590,6 +618,16 @@ async function api(req, res, url) {
       if (!doc && !eu.doc) return send(res, 400, { ok: false, erro: "Coloque o seu CPF ou CNPJ. O Asaas pede para emitir a cobrança." });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { ok: false, erro: "E-mail inválido" });
       if (doc || email) await db.query("update usuarios set doc=coalesce($2, doc), email=coalesce($3, email) where id=$1", [uid, doc || null, email || null]);
+      if (modoPagamento() === "pepper") {
+        if (!email && !eu.email) return send(res, 400, { ok: false, erro: "Coloque o seu e-mail. A Pepper pede para emitir o Pix." });
+        const hook = (process.env.PEPPER_WEBHOOK_URL || "").trim() || "https://" + String(req.headers["x-forwarded-host"] || req.headers.host || "cashday.top").split(",")[0].trim() + "/api/pepper";
+        try {
+          return send(res, 200, { ok: true, pix: await gerarPix(db, eu, { doc: doc || eu.doc, email: email || eu.email, webhook: hook }) });
+        } catch (e) {
+          if (e.pepper) return send(res, 502, { ok: false, erro: e.status >= 500 || !e.status ? "A Pepper não respondeu agora. Tente de novo em alguns minutos." : "A Pepper recusou: " + e.message });
+          throw e;
+        }
+      }
       try {
         const r = await assinar(db, { ...eu, doc: doc || eu.doc, email: email || eu.email }, nowBR().date, { doc, email });
         return send(res, 200, { ok: true, cobranca: r.link });

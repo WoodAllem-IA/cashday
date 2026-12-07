@@ -71,7 +71,20 @@ Dentro do app (botão **?** no topo, ou Ajustes > Ajuda) o usuário tira dúvida
 
 Plano único de R$ 97/mês com 30 dias de teste grátis. O código fica em `server/pagamento.js`. Há dois jeitos de receber:
 - **Pix manual (agora):** o cliente paga direto na chave Pix da sua empresa e você confirma no painel.
-- **Asaas (automático, depois):** com `ASAAS_API_KEY` configurada, vale o Asaas e o Pix manual some.
+- **Pepper (Pix automático):** com `PEPPER_TOKEN` e `PEPPER_OFERTA` configuradas, o CashDay cria o Pix na Pepper e libera sozinho quando é pago. O Pix manual some.
+- **Asaas (assinatura automática):** com `ASAAS_API_KEY` configurada, vale o Asaas (tem prioridade sobre os outros dois).
+
+### Pepper (Pix automático)
+Código em `server/pepper.js`. Documentação da Pepper: docs.pepper.com.br.
+1. Na Pepper, crie um **produto** "CashDay" e uma **oferta** de R$ 97 (pagamento único, Pix). Copie o **código (hash) da oferta**.
+2. Pepper > Configurações > API: copie o **token** e, no campo **Webhook Secret**, clique em **Gerar token secreto** (aparece uma vez só).
+3. No Railway (Variables):
+   - `PEPPER_TOKEN`: o token da API
+   - `PEPPER_OFERTA`: o hash da oferta de R$ 97
+   - `PEPPER_WEBHOOK_SECRET`: o Webhook Secret
+4. Não precisa cadastrar webhook no painel: cada Pix é criado com `webhook_url` = `https://<seu domínio>/api/pepper` (ou o valor de `PEPPER_WEBHOOK_URL`).
+5. Como funciona: em Ajustes > Seu plano a pessoa coloca CPF/CNPJ e e-mail e toca em "Gerar Pix de R$ 97" (`POST /transactions`). Quando a Pepper avisa, o servidor confere a assinatura HMAC **e** consulta `GET /transactions/{hash}`; só com `paid` libera 1 mês (uma vez por cobrança). Com o QR code na tela, o app percebe o pagamento sozinho em segundos; "Já paguei, conferir" consulta a Pepper na hora.
+6. Teste com um Pix de verdade antes de divulgar.
 
 ### Pix manual
 1. No Railway (serviço > Variables), coloque:
