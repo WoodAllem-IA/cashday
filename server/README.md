@@ -67,9 +67,25 @@ Dentro do app (botão **?** no topo, ou Ajustes > Ajuda) o usuário tira dúvida
 - **Privacidade:** a IA recebe só a conversa e o nome do usuário. Nunca recebe os clientes, os empréstimos nem os valores da conta. A conversa fica só no aparelho e some ao recarregar a página.
 - **Custo:** cada pergunta é cobrada pela Anthropic, por uso. Acompanhe e coloque um limite de gasto no console da Anthropic.
 
-## Assinatura e pagamento (Asaas)
+## Assinatura e pagamento
 
-Plano único de R$ 97/mês com 30 dias de teste grátis. O código fica em `server/pagamento.js`.
+Plano único de R$ 97/mês com 30 dias de teste grátis. O código fica em `server/pagamento.js`. Há dois jeitos de receber:
+- **Pix manual (agora):** o cliente paga direto na chave Pix da sua empresa e você confirma no painel.
+- **Asaas (automático, depois):** com `ASAAS_API_KEY` configurada, vale o Asaas e o Pix manual some.
+
+### Pix manual
+1. No Railway (serviço > Variables), coloque:
+   - `PIX_CHAVE`: a chave Pix da empresa (CNPJ só com números, e-mail, celular no formato +5511999998888, ou chave aleatória)
+   - `PIX_NOME`: nome de quem recebe, como aparece no Pix (até 25 letras, sem acento)
+   - `PIX_CIDADE`: cidade (até 15 letras, sem acento)
+   - `PIX_WHATSAPP`: seu WhatsApp com DDD, para receber os comprovantes
+2. No app, a pessoa vê o QR code e o copia e cola com R$ 97 e o identificador `CASHDAY<id da conta>`. Ao tocar em "Já paguei", abre o WhatsApp com a mensagem pronta para mandar o comprovante.
+3. No painel do administrador aparece **Pagamentos para confirmar**. Confira o Pix na sua conta e clique em **Confirmar pagamento**: libera 1 mês a partir do fim do prazo atual (ou de hoje, se já venceu). Também dá para confirmar de dentro da conta.
+4. Teste antes: crie uma conta em `/teste` e faça um Pix de verdade com o QR code para ver se cai na conta certa.
+
+Quando passar para o Asaas, atualize a seção "Plano, teste grátis e pagamento" de `server/ajuda.md` (o manual do suporte com IA).
+
+### Asaas
 
 **Como funciona**
 - A página de vendas (`/conheca`) leva para `/teste`, onde a pessoa cria a conta (nome, WhatsApp, usuário e senha) e já entra no app, com 30 dias de teste. No máximo 3 contas por IP por hora.

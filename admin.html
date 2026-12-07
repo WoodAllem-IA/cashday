@@ -270,6 +270,7 @@ function vContas(){
   const lateN=sum(c=>c.late.length),rows=cs.filter(c=>has(q,c.nome,c.login));
   return '<div class="head"><div><h2>Contas</h2><p>'+cs.length+' contas · '+cs.filter(c=>c.ativo).length+' ativas · dados de '+fmtD(today())+'</p></div>'+
     '<div class="tools"><input class="search" id="q" placeholder="Buscar conta" value="'+esc(V.q)+'"><button class="btn pri" data-act="nova">Cadastrar usuário</button></div></div>'+
+   pixPendentes(cs)+
    '<div class="kpis">'+
     kpi("Assinantes",cs.filter(c=>c.plano&&c.plano.situacao==="ativo").length,cs.filter(c=>c.plano&&c.plano.situacao==="teste").length+" em teste · "+cs.filter(c=>c.plano&&(c.plano.situacao==="atrasado"||c.plano.situacao==="bloqueado")).length+" vencidos","good")+
     kpi("Clientes",sum(c=>c.clients.length),"em todas as contas")+
@@ -300,7 +301,7 @@ function vConta(id){
   const log=D.log.filter(x=>x.usuario===c.id);
   return '<button class="back" data-act="voltar">← Todas as contas</button>'+
    '<div class="head"><div><h2>'+esc(c.nome)+'</h2><div class="meta">'+statusTag(c)+planoTag(c)+whatsTag(c.id)+(c.fone?'<a class="tag" href="https://wa.me/'+esc(c.fone)+'" target="_blank" rel="noopener">WhatsApp: '+esc(c.fone)+'</a>':'')+'<span class="tag">Usuário: '+esc(c.login)+'</span><span class="tag">Envio: '+(c.envio.ligado?"ligado às "+esc(c.envio.horario):"desligado")+'</span><span class="tag">Último acesso: '+esc(quando(c.ultimo_acesso))+'</span></div></div>'+
-    (c.admin?'':'<div class="tools"><button class="btn ghost" data-act="dias" data-u="'+c.id+'">Dar dias</button><button class="btn ghost" data-act="cobrar" data-u="'+c.id+'">'+((c.plano||{}).situacao==="isento"?"Passar a cobrar":"Deixar isento")+'</button><button class="btn ghost" data-act="senha" data-u="'+c.id+'">Trocar senha</button><button class="btn ghost" data-act="desc" data-u="'+c.id+'">Desconectar</button><button class="btn '+(c.ativo?"danger":"sec")+'" data-act="bloq" data-u="'+c.id+'">'+(c.ativo?"Bloquear":"Desbloquear")+'</button></div>')+'</div>'+
+    (c.admin?'':'<div class="tools"><button class="btn pri" data-act="pixOk" data-u="'+c.id+'">Confirmar pagamento</button><button class="btn ghost" data-act="dias" data-u="'+c.id+'">Dar dias</button><button class="btn ghost" data-act="cobrar" data-u="'+c.id+'">'+((c.plano||{}).situacao==="isento"?"Passar a cobrar":"Deixar isento")+'</button><button class="btn ghost" data-act="senha" data-u="'+c.id+'">Trocar senha</button><button class="btn ghost" data-act="desc" data-u="'+c.id+'">Desconectar</button><button class="btn '+(c.ativo?"danger":"sec")+'" data-act="bloq" data-u="'+c.id+'">'+(c.ativo?"Bloquear":"Desbloquear")+'</button></div>')+'</div>'+
    '<div class="kpis">'+
     kpi("Clientes",c.clients.length,c.loans.length+" empréstimos no total")+
     kpi("Empréstimos abertos",c.open.length,c.vencemHoje+" vencem hoje")+
@@ -430,6 +431,25 @@ function bloq(id){
    async()=>{await api("/api/usuarios/"+id,{method:"PUT",body:{ativo:!c.ativo}});toast(c.ativo?c.nome+" bloqueado":c.nome+" desbloqueado");carregar()});
 }
 
+// Pix manual: quem tocou em "Já paguei" aparece aqui até ser confirmado ou ignorado
+function pixPendentes(cs){
+  const ps=cs.filter(c=>c.plano&&c.plano.aviso).sort((a,b)=>a.plano.aviso.localeCompare(b.plano.aviso));
+  if(!ps.length)return "";
+  return '<div class="card"><h3>Pagamentos para confirmar <span>'+ps.length+'</span></h3><p class="note" style="margin:0 0 10px">Confira se o Pix de '+brl((ps[0].plano||{}).valor||97)+' caiu na sua conta. Confirmar libera mais 1 mês.</p>'+
+   ps.map(c=>'<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)">'+
+     '<div>'+contaCell(c)+'<span class="sub">Avisou em '+esc(new Date(c.plano.aviso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))+'</span></div>'+
+     '<div class="tools">'+planoTag(c)+'<button class="btn ghost" data-act="pixIgnorar" data-u="'+c.id+'">Ignorar</button><button class="btn pri" data-act="pixOk" data-u="'+c.id+'">Confirmar pagamento</button></div></div>').join("")+'</div>';
+}
+function pixOk(id){
+  const c=D.contas.find(x=>x.id===id),p=c.plano||{};
+  dialogo('<h3>Confirmar pagamento de '+esc(c.nome)+'?</h3><p class="note" style="margin:0">Confira antes se o Pix caiu na sua conta. A conta fica liberada por mais 1 mês'+(p.ate?', contando a partir de '+fmtD(p.ate>today()?p.ate:today()):'')+'.</p>'+botoes("Confirmar pagamento"),
+   async()=>{const j=await api("/api/usuarios/"+id,{method:"PUT",body:{confirmarPix:true}});toast(c.nome+" liberado até "+fmtD(j.ate));carregar()});
+}
+function pixIgnorar(id){
+  const c=D.contas.find(x=>x.id===id);
+  dialogo('<h3>Ignorar o aviso de '+esc(c.nome)+'?</h3><p class="note" style="margin:0">Use se o Pix não chegou. O aviso sai da lista e a conta continua como está. Se a pessoa pagar depois, ela pode avisar de novo.</p>'+botoes("Ignorar"),
+   async()=>{await api("/api/usuarios/"+id,{method:"PUT",body:{ignorarAviso:true}});toast("Aviso removido");carregar()});
+}
 function dias(id){
   const c=D.contas.find(x=>x.id===id),p=c.plano||{};
   dialogo('<h3>Dar dias para '+esc(c.nome)+'</h3><p class="note" style="margin:0">'+(p.ate?'Hoje a conta está liberada até '+fmtD(p.ate)+'. ':'')+'Os dias contam a partir do fim do prazo atual (ou de hoje, se já venceu). Use número negativo para tirar dias.'+(p.situacao==="isento"?' Esta conta está isenta: os dias só valem se ela passar a ser cobrada.':'')+'</p>'+
@@ -462,6 +482,8 @@ document.addEventListener("click",e=>{
   else if(a==="bloq")bloq(Number(t.dataset.u));
   else if(a==="desc")desc(Number(t.dataset.u));
   else if(a==="dias")dias(Number(t.dataset.u));
+  else if(a==="pixOk")pixOk(Number(t.dataset.u));
+  else if(a==="pixIgnorar")pixIgnorar(Number(t.dataset.u));
   else if(a==="cobrar")cobrar(Number(t.dataset.u));
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.go)e.target.click()});

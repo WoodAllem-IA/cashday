@@ -223,6 +223,8 @@ fieldset.radio legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 .note{font-size:14px;color:var(--muted);background:var(--bg);border-radius:12px;padding:12px 14px}
 .note ol{margin:6px 0 0;padding-left:20px}
 .note li{margin-bottom:4px}
+.pix{display:flex;justify-content:center}.pix svg{width:210px;height:210px;background:#fff;border-radius:14px;padding:8px}
+#pix-copia{font:12px/1.4 ui-monospace,monospace;min-height:64px;word-break:break-all}
 .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--today-soft);color:var(--today);border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;margin-bottom:14px}
 .banner button{font-weight:800;text-decoration:underline;flex-shrink:0;min-height:36px}
 .card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
@@ -1193,7 +1195,8 @@ function planoCard(){
     atrasado:"Mensalidade vencida em "+fmtD(p.ate)+".",bloqueado:(p.pagou?"Mensalidade em aberto desde ":"Teste grátis acabou em ")+fmtD(p.ate)+"."}[p.situacao]||"";
   return '<div class="card"><h3>Seu plano</h3><div class="num" style="font-size:14px"><b>CashDay</b> · '+reais(p.valor)+' por mês</div>'+
    '<div class="note"'+(p.situacao==="atrasado"||p.situacao==="bloqueado"?' style="color:var(--late)"':'')+'>'+esc(t)+(p.assinatura?' A mensalidade é cobrada todo mês pelo Asaas.':'')+'</div>'+
-   '<button class="btn '+(p.assinatura&&(p.situacao==="teste"||p.situacao==="ativo")?'sec2':'pri')+'" data-act="plano">'+(p.assinatura?(p.situacao==="teste"||p.situacao==="ativo"?"Ver assinatura":"Pagar mensalidade"):"Assinar")+'</button></div>';
+   (p.aviso?'<div class="note">Você avisou que pagou em '+esc(new Date(p.aviso).toLocaleDateString("pt-BR"))+'. Aguardando a confirmação.</div>':'')+
+   '<button class="btn '+(p.assinatura&&(p.situacao==="teste"||p.situacao==="ativo")?'sec2':'pri')+'" data-act="plano">'+(p.modo==="pix"?"Pagar com Pix":p.assinatura?(p.situacao==="teste"||p.situacao==="ativo"?"Ver assinatura":"Pagar mensalidade"):"Assinar")+'</button></div>';
 }
 let PLI=null,plBusy=false;
 async function planoSheet(){
@@ -1205,13 +1208,19 @@ async function planoSheet(){
 function planoPaint(){
   const i=PLI||{},p=i.plano||C.plano||{},cb=i.cobranca;
   const titulo=p.situacao==="bloqueado"?(p.pagou?"Mensalidade em aberto":"Seu teste grátis acabou"):p.situacao==="atrasado"?"Mensalidade vencida":p.situacao==="teste"?"Teste grátis":p.situacao==="isento"?"Seu plano":"Assinatura em dia";
-  const sit=p.situacao==="teste"?'Você está no teste grátis até <b>'+fmtD(p.ate)+'</b>.'+(p.assinatura?' A primeira mensalidade vence quando o teste acabar.':' Assinando agora, a primeira mensalidade só vence quando o teste acabar.')
+  const sit=p.situacao==="teste"?'Você está no teste grátis até <b>'+fmtD(p.ate)+'</b>.'+(p.modo==="pix"?' Pagando agora, você não perde nenhum dia: o mês pago começa quando o teste acabar.':p.assinatura?' A primeira mensalidade vence quando o teste acabar.':' Assinando agora, a primeira mensalidade só vence quando o teste acabar.')
     :p.situacao==="ativo"?'Pago até <b>'+fmtD(p.ate)+'</b>.'
     :p.situacao==="atrasado"?'Venceu em <b>'+fmtD(p.ate)+'</b>. Você ainda pode usar normalmente por alguns dias.'
     :p.situacao==="bloqueado"?'Seus dados estão guardados e você pode ver tudo. Para cadastrar, receber pagamentos e voltar a cobrar pelo WhatsApp, '+(p.pagou?'pague a mensalidade.':'assine o CashDay.')
     :'Sua conta não tem mensalidade.';
   let corpo="";
   if(p.situacao==="isento"){}
+  else if(i.pix)corpo='<div class="pix">'+i.pix.svg+'</div>'+
+    '<p class="note" style="margin:0">Pague <b>'+reais(i.pix.valor)+'</b> por Pix'+(i.pix.nome?' para <b>'+esc(i.pix.nome)+'</b>':'')+'. No app do seu banco, escolha Pix e leia o QR code, ou use o Pix copia e cola:</p>'+
+    '<div class="f" style="margin:0"><textarea id="pix-copia" readonly>'+esc(i.pix.copia)+'</textarea></div>'+
+    '<button class="btn sec2 block" data-act="pixCopiar">Copiar código Pix</button>'+
+    (p.aviso?'<div class="note">Você avisou que pagou em <b>'+esc(new Date(p.aviso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))+'</b>. Assim que o pagamento for conferido, sua conta é liberada por mais 1 mês.</div>':'')+
+    '<button class="btn pri block" data-act="pixPaguei">'+(p.aviso?'Mandar o comprovante de novo':'Já paguei, mandar comprovante')+'</button>';
   else if(cb&&cb.url)corpo='<div class="note">Cobrança de <b>'+reais(cb.valor)+'</b> com vencimento em <b>'+fmtD(cb.vence)+'</b>. Pague por Pix, boleto ou cartão na página do Asaas.</div>'+
     '<button class="btn pri block" data-act="plPagar">Pagar '+reais(cb.valor)+'</button>'+
     '<button class="btn ghost block" data-act="plCheck">Já paguei, atualizar</button>';
@@ -1224,7 +1233,13 @@ function planoPaint(){
   sheet('<h3>'+titulo+'</h3><div class="num" style="font-size:14px"><b>CashDay</b> · '+reais(p.valor||97)+' por mês · tudo incluído</div><p class="note">'+sit+'</p>'+corpo+
    '<div class="acts" style="margin-top:8px"><button class="btn ghost" data-close-btn>Fechar</button>'+(p.assinatura?'<button class="btn ghost" data-act="plCancel">Cancelar assinatura</button>':'')+'</div>');
 }
-function abrirLink(url){const w=window.open(url,"_blank","noopener");if(!w)location.href=url}
+function pixCopiar(){const t=$("#pix-copia");if(!t)return;const ok=()=>toast("Código Pix copiado. Cole no app do seu banco.");
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t.value).then(ok,()=>{t.select();document.execCommand("copy");ok()});else{t.select();document.execCommand("copy");ok()}}
+function pixPaguei(){
+  const zap=PLI&&PLI.pix&&PLI.pix.whatsapp,u=C.user||{};
+  if(zap)abrirLink("https://wa.me/"+zap+"?text="+encodeURIComponent("Olá! Paguei a mensalidade do CashDay por Pix. Usuário: "+(u.login||"")+". Segue o comprovante."));
+  cloudFetch("/api/assinatura/paguei",{method:"POST"}).then(()=>{toast(zap?"Mande o comprovante no WhatsApp. Sua conta é liberada assim que o pagamento for conferido.":"Aviso enviado. Sua conta é liberada assim que o pagamento for conferido.");return refreshPlano(true)}).then(()=>planoSheet(),e=>toast(e.message))}
+function abrirLink(url){const w=window.open(url,"_blank");if(w){try{w.opener=null}catch(e){}}else location.href=url} // com "noopener" o open() sempre devolve null
 async function planoAssinar(){
   if(plBusy)return;const doc=$("#pl-doc").value.replace(/\D/g,""),email=$("#pl-email").value.trim();
   if(!doc&&!(PLI&&PLI.doc)){toast("Coloque o seu CPF ou CNPJ");return}
@@ -1613,6 +1628,8 @@ document.addEventListener("click",e=>{
   else if(a==="consulta"){consultaSheet(b.dataset.cpf||"")}
   else if(a==="ajuda")ajudaSheet();
   else if(a==="plano")planoSheet();
+  else if(a==="pixCopiar")pixCopiar();
+  else if(a==="pixPaguei")pixPaguei();
   else if(a==="plPagar"){const cb=PLI&&PLI.cobranca;if(cb)abrirLink(cb.url)}
   else if(a==="plCheck"){toast("Conferindo...");refreshPlano(true).then(()=>planoSheet()).then(()=>{const p=C.plano||{};toast(p.situacao==="ativo"||(p.situacao==="teste"&&p.pagou)?"Pagamento confirmado!":"Ainda não chegou. Pix cai em minutos; boleto pode levar até 3 dias úteis.")})}
   else if(a==="plCancel")confirmSheet("Cancelar assinatura?","As próximas mensalidades não serão mais cobradas. Você continua usando até "+fmtD((C.plano||{}).ate||today())+" e seus dados ficam guardados.","Cancelar assinatura",()=>{cloudFetch("/api/assinatura",{method:"DELETE"}).then(()=>{toast("Assinatura cancelada");refreshPlano(true)},e=>toast(e.message))});

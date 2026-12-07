@@ -85,12 +85,13 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 - Plano único: R$ 97 por mês, com tudo incluído e sem limite de clientes.
 - Teste grátis: quem cria a conta pela página de vendas (botão "Testar 30 dias grátis") usa tudo de graça por 30 dias, sem cartão.
 - Ver a situação: Ajustes > Seu plano. Durante o teste aparece um aviso no topo com os dias que faltam.
-- Assinar: toque em "Assinar" (no aviso do topo ou em Ajustes > Seu plano), coloque o CPF ou CNPJ (o e-mail é opcional) e toque em "Assinar por R$ 97 por mês". Abre a página de pagamento do Asaas, a empresa que faz a cobrança, onde dá para pagar por Pix, boleto ou cartão.
-- Assinando durante o teste, a primeira mensalidade só vence quando o teste acabar. Não perde nenhum dia.
-- Depois, a mensalidade é cobrada todo mês pelo Asaas. A cobrança em aberto aparece em Ajustes > Seu plano > "Pagar".
-- Pagou e ainda não liberou: Pix costuma cair em minutos; boleto pode levar até 3 dias úteis. Toque em "Já paguei, atualizar". Se demorar mais que isso, fale com o suporte humano.
+- Pagar: toque em "Assinar" ou "Pagar com Pix" (no aviso do topo ou em Ajustes > Seu plano). Aparece o QR code do Pix e o código Pix copia e cola, já com o valor de R$ 97. No app do banco, escolha Pix e leia o QR code, ou toque em "Copiar código Pix" e cole no banco.
+- Depois de pagar, toque em "Já paguei, mandar comprovante". Abre o WhatsApp do CashDay com a mensagem pronta: é só anexar o comprovante e enviar. Assim que o pagamento for conferido, a conta é liberada por mais 1 mês (normalmente no mesmo dia).
+- Pagando durante o teste, não perde nenhum dia: o mês pago começa quando o teste acaba.
+- A mensalidade não é cobrada sozinha: todo mês, perto do vencimento, aparece o aviso no topo para pagar de novo pelo mesmo caminho.
+- Pagou e ainda não liberou: confira se mandou o comprovante pelo WhatsApp. Se já mandou, aguarde a conferência ou fale com o suporte humano.
 - Venceu e não pagou: ainda dá para usar normalmente por 3 dias. Depois disso a conta continua entrando e mostrando todos os dados, mas não salva mudanças (cadastrar, receber, editar) e a cobrança automática pelo WhatsApp para. Nada é apagado. Pagando, tudo volta a funcionar.
-- Cancelar: Ajustes > Seu plano > "Cancelar assinatura". As próximas mensalidades deixam de ser cobradas e você usa até o fim do período já pago.
+- Cancelar: é só não pagar a próxima mensalidade. Você usa até o fim do período já pago e os dados ficam guardados.
 - Contas criadas pelo administrador podem ser isentas de mensalidade; nesse caso não aparece "Seu plano".
 - Reembolso, nota fiscal, troca de forma de pagamento ou valores diferentes: isso é com o suporte humano do CashDay.
 
@@ -111,5 +112,5 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 
 ## Administrador
 - O administrador cadastra usuários (Ajustes > Administração > Cadastrar usuário), troca senhas, bloqueia, desbloqueia e desconecta usuários (Ver usuários).
-- No painel do administrador, cada conta mostra o plano (Teste, Pago, Vencido ou Isento). Dentro da conta: "Dar dias" aumenta (ou diminui) o prazo e "Passar a cobrar" / "Deixar isento" muda se a conta paga mensalidade.
+- No painel do administrador, cada conta mostra o plano (Teste, Pago, Vencido ou Isento). No topo aparece "Pagamentos para confirmar" com quem tocou em "Já paguei"; "Confirmar pagamento" libera mais 1 mês. Dentro da conta: "Dar dias" aumenta (ou diminui) o prazo e "Passar a cobrar" / "Deixar isento" muda se a conta paga mensalidade.
 - O painel do administrador (Ajustes > Administração > Abrir painel do administrador) mostra todas as contas, clientes, empréstimos e envios.

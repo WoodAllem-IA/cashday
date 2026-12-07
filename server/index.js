@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { message, pending, nowBR, sendWhats } from "../robo/src/index.js";
 import { responder, suporteOk, contatoSuporte, LIMITE_SUPORTE } from "./suporte.js";
-import { plano, assinar, linkEmAberto, cancelar, webhook, cnpjOk, somaDias, TESTE_DIAS, PLANO_VALOR } from "./pagamento.js";
+import { plano, assinar, linkEmAberto, cancelar, webhook, cnpjOk, somaDias, TESTE_DIAS, PLANO_VALOR, modoPagamento, pixDaConta, confirmarPix } from "./pagamento.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const SENHA = process.env.APP_SENHA || "";
@@ -63,6 +63,7 @@ async function migrate() {
     alter table usuarios add column if not exists email text;
     alter table usuarios add column if not exists asaas_cliente text;
     alter table usuarios add column if not exists asaas_assinatura text;
+    alter table usuarios add column if not exists aviso_pago_em timestamptz;
     create table if not exists pagamentos (id text primary key, usuario int not null, valor numeric, vencimento text, status text, link text,
       contado boolean not null default false, atualizado timestamptz not null default now());
   `);
@@ -568,12 +569,19 @@ async function api(req, res, url) {
     db.query("update usuarios set ultimo_acesso=now() where id=$1", [uid]).catch(() => {});
     return send(res, 200, { ok: true, usuario: publico(eu), plano: meuPlano });
   }
-  /* ---------- assinatura (Asaas) ---------- */
+  /* ---------- assinatura (Asaas automático ou Pix manual) ---------- */
+  // Pix manual: a pessoa avisa que pagou; aparece para o administrador confirmar
+  if (p === "/api/assinatura/paguei" && req.method === "POST") {
+    if (modoPagamento() !== "pix") return send(res, 400, { ok: false, erro: "Pagamento por Pix manual não está ligado" });
+    await db.query("update usuarios set aviso_pago_em=now() where id=$1", [uid]);
+    return send(res, 200, { ok: true });
+  }
   if (p === "/api/assinatura") {
     if (req.method === "GET") {
       let cobranca = null;
       try { cobranca = await linkEmAberto(eu.asaas_assinatura); } catch {}
-      return send(res, 200, { ok: true, plano: meuPlano, cobranca, doc: eu.doc ? eu.doc.slice(0, 3) + "•••" + eu.doc.slice(-2) : "", email: eu.email || "" });
+      const pix = modoPagamento() === "pix" && !eu.admin && eu.cobrar ? await pixDaConta(eu) : null;
+      return send(res, 200, { ok: true, plano: meuPlano, cobranca, pix, doc: eu.doc ? eu.doc.slice(0, 3) + "•••" + eu.doc.slice(-2) : "", email: eu.email || "" });
     }
     if (req.method === "POST") {
       const b = await readBody(req, 1e4);
@@ -612,7 +620,7 @@ async function api(req, res, url) {
   if (p.startsWith("/api/usuarios")) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/usuarios" && req.method === "GET") {
-      const r = await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone,
+      const r = await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em,
         coalesce(jsonb_array_length(e.dados->'clients'),0) as clientes, coalesce(jsonb_array_length(e.dados->'loans'),0) as emprestimos
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`);
       const { date } = nowBR();
@@ -648,6 +656,11 @@ async function api(req, res, url) {
       // passa a cobrar (começa um teste de TESTE_DIAS se ainda não tinha prazo) ou deixa isento
       if (b.cobrar !== undefined) await db.query("update usuarios set cobrar=$2, liberado_ate=case when $2 and liberado_ate is null then $3 else liberado_ate end where id=$1", [id, !!b.cobrar, somaDias(nowBR().date, TESTE_DIAS)]);
       // dias de presente: contam a partir de hoje ou do fim do prazo atual, o que for mais tarde
+      if (b.confirmarPix) {
+        const ate = await confirmarPix(db, id, nowBR().date);
+        return send(res, 200, { ok: true, ate });
+      }
+      if (b.ignorarAviso) await db.query("update usuarios set aviso_pago_em=null where id=$1", [id]);
       if (b.dias !== undefined) {
         const n = Math.trunc(Number(b.dias));
         if (!(n >= -365 && n <= 365 && n)) return send(res, 400, { ok: false, erro: "Coloque de 1 a 365 dias" });
@@ -664,7 +677,7 @@ async function api(req, res, url) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/admin/contas") {
       const { date } = nowBR();
-      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone,
+      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em,
         e.dados->'clients' as clients, e.dados->'loans' as loans, e.dados->'payments' as payments, e.dados->'settings' as settings
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`)).rows;
       const hoje = Object.fromEntries((await db.query("select usuario, count(*)::int as n from enviados where dia=$1 group by usuario", [date])).rows.map(r => [r.usuario, r.n]));
