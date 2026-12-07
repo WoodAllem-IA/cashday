@@ -15,6 +15,15 @@
 //   PLANO_VALOR          (opcional) mensalidade em reais; padrão 97
 //   TESTE_DIAS           (opcional) dias de teste grátis; padrão 30
 //   TOLERANCIA_DIAS      (opcional) dias depois do vencimento antes de bloquear; padrão 3
+//
+// Pix manual (sem Asaas): o cliente paga direto na chave Pix da sua empresa, avisa pelo WhatsApp
+// e o administrador clica em "Confirmar pagamento" no painel (libera 1 mês).
+//   PIX_CHAVE            chave Pix que recebe (CNPJ, CPF, e-mail, +55 celular ou chave aleatória)
+//   PIX_NOME             nome de quem recebe, como aparece no Pix (até 25 letras)
+//   PIX_CIDADE           cidade de quem recebe (até 15 letras)
+//   PIX_WHATSAPP         WhatsApp com DDD que recebe os comprovantes (se vazio, usa SUPORTE_WHATSAPP)
+// Se ASAAS_API_KEY estiver configurada, vale o Asaas (automático) e o Pix manual não aparece.
+import QRCode from "qrcode";
 
 const env = k => (process.env[k] || "").trim();
 const num = (k, d) => { const n = Number(env(k)); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -22,6 +31,8 @@ export const PLANO_VALOR = num("PLANO_VALOR", 97);
 export const TESTE_DIAS = Math.round(num("TESTE_DIAS", 30));
 export const TOLERANCIA_DIAS = Math.round(num("TOLERANCIA_DIAS", 3));
 export const asaasOk = () => !!env("ASAAS_API_KEY");
+export const pixOk = () => !!env("PIX_CHAVE");
+export const modoPagamento = () => (asaasOk() ? "asaas" : pixOk() ? "pix" : "");
 const BASE = () => (env("ASAAS_URL") || "https://api.asaas.com/v3").replace(/\/+$/, "");
 
 /* ---------- datas no formato AAAA-MM-DD (texto, sem fuso) ---------- */
@@ -41,7 +52,8 @@ const maior = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
 /* ---------- situação da conta ---------- */
 // hoje: data de Brasília (AAAA-MM-DD)
 export function plano(u, hoje) {
-  const base = { valor: PLANO_VALOR, pagamento: asaasOk(), assinatura: !!u.asaas_assinatura };
+  const modo = modoPagamento();
+  const base = { valor: PLANO_VALOR, pagamento: !!modo, modo, assinatura: modo === "asaas" && !!u.asaas_assinatura, aviso: u.aviso_pago_em || null };
   if (u.admin || !u.cobrar) return { ...base, situacao: "isento", bloqueado: false };
   const ate = u.liberado_ate || hoje, dias = difDias(ate, hoje);
   const pagou = !!u.pagou_em;
@@ -145,4 +157,47 @@ export async function webhook(db, ev, hoje) {
     await client.query("commit");
     return r;
   } catch (e) { await client.query("rollback").catch(() => {}); throw e; } finally { client.release(); }
+}
+
+/* ---------- Pix manual: código "copia e cola" (BR Code estático) e QR code ---------- */
+const semAcento = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 .,-]/g, "").trim();
+const campo = (id, v) => id + String(v.length).padStart(2, "0") + v;
+function crc16(t) {
+  let c = 0xffff;
+  for (let i = 0; i < t.length; i++) {
+    c ^= t.charCodeAt(i) << 8;
+    for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff;
+  }
+  return c.toString(16).toUpperCase().padStart(4, "0");
+}
+export function chavePix(k) {
+  k = String(k || "").trim();
+  if (/@/.test(k)) return k.toLowerCase();
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) return k.toLowerCase(); // chave aleatória
+  if (/^\+/.test(k)) return "+" + k.replace(/\D/g, "");                                                 // celular: +5511...
+  return k.replace(/\D/g, "");                                                                            // CPF ou CNPJ
+}
+export function codigoPix(valor, txid) {
+  const conta = campo("00", "br.gov.bcb.pix") + campo("01", chavePix(env("PIX_CHAVE")));
+  const corpo = campo("00", "01") + campo("26", conta) + campo("52", "0000") + campo("53", "986") +
+    campo("54", Number(valor).toFixed(2)) + campo("58", "BR") +
+    campo("59", (semAcento(env("PIX_NOME")) || "CASHDAY").slice(0, 25)) +
+    campo("60", (semAcento(env("PIX_CIDADE")) || "SAO PAULO").slice(0, 15)) +
+    campo("62", campo("05", String(txid).replace(/[^A-Za-z0-9]/g, "").slice(0, 25) || "***")) + "6304";
+  return corpo + crc16(corpo);
+}
+export async function pixDaConta(u) {
+  const copia = codigoPix(PLANO_VALOR, "CASHDAY" + u.id);
+  const svg = await QRCode.toString(copia, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+  return { copia, svg, valor: PLANO_VALOR, nome: semAcento(env("PIX_NOME")), whatsapp: (env("PIX_WHATSAPP") || env("SUPORTE_WHATSAPP")).replace(/\D/g, "").replace(/^(?=\d{10,11}$)/, "55") }; // wa.me precisa do 55
+}
+// o administrador confirmou um Pix: libera 1 mês a partir do fim do prazo atual (ou de hoje, se já venceu)
+export async function confirmarPix(db, id, hoje) {
+  const u = (await db.query("select liberado_ate from usuarios where id=$1", [id])).rows[0];
+  if (!u) return null;
+  const ate = somaMes(maior(u.liberado_ate, hoje));
+  await db.query("update usuarios set liberado_ate=$2, pagou_em=now(), cobrar=true, aviso_pago_em=null where id=$1", [id, ate]);
+  await db.query("insert into pagamentos (id, usuario, valor, vencimento, status, contado) values ($1,$2,$3,$4,'PIX_MANUAL',true)",
+    ["pix-" + Date.now().toString(36) + "-" + id, id, PLANO_VALOR, hoje]);
+  return ate;
 }
