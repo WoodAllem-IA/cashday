@@ -3,7 +3,8 @@
 //
 // Variáveis (Railway > serviço > Variables):
 //   PEPPER_TOKEN           token da API (Pepper > Configurações > API > Copiar token)
-//   PEPPER_OFERTA          hash da oferta de R$ 97 criada na Pepper (o código da oferta)
+//   PEPPER_OFERTA          hash da oferta de R$ 97 criada na Pepper (o código da oferta). Pode ter mais de um,
+//                          separados por vírgula (ex.: o código do link e o id do produto); vale se o aviso bater com algum.
 //   PEPPER_WEBHOOK_SECRET  (recomendado) Pepper > Configurações > API > Webhook Secret > Gerar token secreto
 //   PEPPER_URL             (opcional) padrão https://api.cloud.pepperpay.com.br/public/v1
 //   PEPPER_CHECKOUT_URL    (assinatura) link do checkout da oferta de ASSINATURA mensal (Pix ou cartão).
@@ -17,6 +18,7 @@ import QRCode from "qrcode";
 import { PLANO_VALOR, somaMes } from "./pagamento.js";
 
 const env = k => (process.env[k] || "").trim();
+const ofertas = () => env("PEPPER_OFERTA").split(",").map(x => x.trim()).filter(Boolean);
 export const pepperOk = () => !!(env("PEPPER_TOKEN") && env("PEPPER_OFERTA"));
 export const checkoutOk = () => !!(env("PEPPER_CHECKOUT_URL") && env("PEPPER_TOKEN"));
 const BASE = () => (env("PEPPER_URL") || "https://api.cloud.pepperpay.com.br/public/v1").replace(/\/+$/, "");
@@ -58,7 +60,7 @@ export async function gerarPix(db, u, { doc, email, webhook }) {
     amount: centavos,
     payment_method: "pix",
     installments: 1,
-    cart: [{ offer_hash: env("PEPPER_OFERTA"), price: centavos, quantity: 1, operation_type: 1, title: "CashDay - mensalidade" }],
+    cart: [{ offer_hash: ofertas()[0], price: centavos, quantity: 1, operation_type: 1, title: "CashDay - mensalidade" }],
     customer: { name: u.nome, email, phone_number: String(u.fone || "").replace(/^55(?=\d{10,11}$)/, ""), document: doc },
     tracking: { src: "cashday:" + u.id },
     webhook_url: webhook
@@ -141,8 +143,10 @@ async function contaDoAviso(client, ev) {
 }
 
 export async function avisoAssinatura(db, ev, hoje) {
-  const sub = ev.subscription || {}, tx = ev.transaction || null, oferta = env("PEPPER_OFERTA");
-  if (oferta && ev.offer && ev.offer.id && ev.offer.id !== oferta) return "outra oferta";
+  const sub = ev.subscription || {}, tx = ev.transaction || null, os = ofertas();
+  // aviso de outro produto da conta Pepper: ignora (confere a oferta e o produto)
+  const ids = [ev.offer && ev.offer.id, ev.product && ev.product.id].filter(Boolean).map(String);
+  if (os.length && ids.length && !ids.some(i => os.includes(i))) return "outra oferta";
   // pagamento: confirma na API antes de mexer em qualquer coisa
   let pago = false;
   if (ev.event === "subscription.payment_success" && tx && tx.id) {
