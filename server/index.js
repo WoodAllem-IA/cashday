@@ -24,7 +24,7 @@ import pg from "pg";
 import { message, pending, nowBR, sendWhats } from "../robo/src/index.js";
 import { responder, suporteOk, contatoSuporte, LIMITE_SUPORTE } from "./suporte.js";
 import { plano, assinar, linkEmAberto, cancelar, webhook, cnpjOk, somaDias, TESTE_DIAS, PLANO_VALOR, modoPagamento, pixDaConta, confirmarPix } from "./pagamento.js";
-import { pixAberto, gerarPix, conferir, conferirConta, assinaturaOk, hashesDo } from "./pepper.js";
+import { pixAberto, gerarPix, conferir, conferirConta, assinaturaOk, hashesDo, linkCheckout, avisoAssinatura, ligarPagamento } from "./pepper.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const SENHA = process.env.APP_SENHA || "";
@@ -67,6 +67,7 @@ async function migrate() {
     alter table usuarios add column if not exists asaas_cliente text;
     alter table usuarios add column if not exists asaas_assinatura text;
     alter table usuarios add column if not exists aviso_pago_em timestamptz;
+    alter table usuarios add column if not exists pepper_assinatura text;
     create table if not exists pagamentos (id text primary key, usuario int not null, valor numeric, vencimento text, status text, link text,
       contado boolean not null default false, atualizado timestamptz not null default now());
   `);
@@ -544,8 +545,13 @@ async function api(req, res, url) {
   // aviso da Pepper: o pagamento só vale depois de consultar a transação na API
   if (p === "/api/pepper" && req.method === "POST") {
     const bruto = await readRaw(req, 1e6);
-    if (!assinaturaOk(bruto, req.headers["x-webhook-signature"])) return send(res, 401, { ok: false });
     let ev = {}; try { ev = JSON.parse(bruto.toString("utf8")); } catch {}
+    const deAssinatura = /^subscription\./.test(String(ev.event || ""));
+    if (!assinaturaOk(bruto, req.headers["x-webhook-signature"], deAssinatura)) return send(res, 401, { ok: false });
+    if (deAssinatura) {
+      try { return send(res, 200, { ok: true, r: await avisoAssinatura(db, ev, nowBR().date) }); }
+      catch (e) { console.error("pepper: aviso de assinatura:", e.message); return send(res, 503, { ok: false }); } // a Pepper tenta de novo
+    }
     const out = [];
     for (const h of hashesDo(ev)) out.push(await conferir(db, h, nowBR().date).catch(e => "erro: " + e.message));
     return send(res, 200, { ok: true, r: out });
@@ -590,6 +596,7 @@ async function api(req, res, url) {
   /* ---------- assinatura (Asaas automático ou Pix manual) ---------- */
   // Pix manual: a pessoa avisa que pagou; aparece para o administrador confirmar
   if (p === "/api/assinatura/paguei" && req.method === "POST") {
+    if (modoPagamento() === "pepper_assinatura") return send(res, 200, { ok: true, liberado: false, plano: meuPlano });
     if (modoPagamento() === "pepper") { // confere na Pepper na hora
       const ult = conferiu.get(uid) || 0;
       if (Date.now() - ult < 10e3) return send(res, 429, { ok: false, erro: "Espere alguns segundos e tente de novo." });
@@ -615,9 +622,13 @@ async function api(req, res, url) {
       const b = await readBody(req, 1e4);
       const doc = String(b.doc || "").replace(/\D/g, ""), email = String(b.email || "").trim().slice(0, 120);
       if (doc && !(cpfOk(doc) || cnpjOk(doc))) return send(res, 400, { ok: false, erro: "CPF ou CNPJ inválido. Confira os números." });
-      if (!doc && !eu.doc) return send(res, 400, { ok: false, erro: "Coloque o seu CPF ou CNPJ. O Asaas pede para emitir a cobrança." });
+      if (!doc && !eu.doc && modoPagamento() !== "pepper_assinatura") return send(res, 400, { ok: false, erro: "Coloque o seu CPF ou CNPJ. " + (modoPagamento() === "pepper" ? "A Pepper" : "O Asaas") + " pede para emitir a cobrança." });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { ok: false, erro: "E-mail inválido" });
       if (doc || email) await db.query("update usuarios set doc=coalesce($2, doc), email=coalesce($3, email) where id=$1", [uid, doc || null, email || null]);
+      if (modoPagamento() === "pepper_assinatura") {
+        if (!email && !eu.email) return send(res, 400, { ok: false, erro: "Coloque o seu e-mail. Use o mesmo e-mail no pagamento." });
+        return send(res, 200, { ok: true, checkout: linkCheckout(eu, email || eu.email) });
+      }
       if (modoPagamento() === "pepper") {
         if (!email && !eu.email) return send(res, 400, { ok: false, erro: "Coloque o seu e-mail. A Pepper pede para emitir o Pix." });
         const hook = (process.env.PEPPER_WEBHOOK_URL || "").trim() || "https://" + String(req.headers["x-forwarded-host"] || req.headers.host || "cashday.top").split(",")[0].trim() + "/api/pepper";
@@ -638,6 +649,7 @@ async function api(req, res, url) {
       }
     }
     if (req.method === "DELETE") {
+      if (modoPagamento() === "pepper_assinatura") return send(res, 400, { ok: false, erro: "Para cancelar a assinatura, fale com o suporte do CashDay." });
       await cancelar(db, eu);
       return send(res, 200, { ok: true });
     }
@@ -658,11 +670,11 @@ async function api(req, res, url) {
   if (p.startsWith("/api/usuarios")) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/usuarios" && req.method === "GET") {
-      const r = await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em,
+      const r = await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em, u.pepper_assinatura,
         coalesce(jsonb_array_length(e.dados->'clients'),0) as clientes, coalesce(jsonb_array_length(e.dados->'loans'),0) as emprestimos
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`);
       const { date } = nowBR();
-      return send(res, 200, { ok: true, usuarios: r.rows.map(u => { const pl = plano(u, date); delete u.asaas_assinatura; delete u.pagou_em; return { ...u, plano: pl }; }) });
+      return send(res, 200, { ok: true, usuarios: r.rows.map(u => { const pl = plano(u, date); delete u.asaas_assinatura; delete u.pepper_assinatura; delete u.pagou_em; return { ...u, plano: pl }; }) });
     }
     if (p === "/api/usuarios" && req.method === "POST") {
       const b = await readBody(req, 1e4);
@@ -698,6 +710,10 @@ async function api(req, res, url) {
         const ate = await confirmarPix(db, id, nowBR().date);
         return send(res, 200, { ok: true, ate });
       }
+      if (b.ligarPagamento) {
+        const ate = await ligarPagamento(db, String(b.ligarPagamento), id, nowBR().date);
+        return ate ? send(res, 200, { ok: true, ate }) : send(res, 404, { ok: false, erro: "Pagamento não encontrado ou já ligado" });
+      }
       if (b.ignorarAviso) await db.query("update usuarios set aviso_pago_em=null where id=$1", [id]);
       if (b.dias !== undefined) {
         const n = Math.trunc(Number(b.dias));
@@ -715,7 +731,7 @@ async function api(req, res, url) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/admin/contas") {
       const { date } = nowBR();
-      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em,
+      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em, u.pepper_assinatura,
         e.dados->'clients' as clients, e.dados->'loans' as loans, e.dados->'payments' as payments, e.dados->'settings' as settings
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`)).rows;
       const hoje = Object.fromEntries((await db.query("select usuario, count(*)::int as n from enviados where dia=$1 group by usuario", [date])).rows.map(r => [r.usuario, r.n]));
@@ -730,7 +746,9 @@ async function api(req, res, url) {
           clients: u.clients || [], loans: u.loans || [], payments: u.payments || []
         };
       });
-      return send(res, 200, { ok: true, hoje: date, contas, log });
+      const semConta = (await db.query("select id, valor, link, atualizado from pagamentos where status='PEPPER_SEM_CONTA' order by atualizado")).rows
+        .map(x => ({ id: x.id, valor: Number(x.valor), quem: String(x.link || "").split(" | ")[0], em: x.atualizado }));
+      return send(res, 200, { ok: true, hoje: date, contas, log, semConta });
     }
     // estado do WhatsApp de cada conta (separado: depende da Evolution e pode demorar)
     if (p === "/api/admin/whats") {

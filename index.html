@@ -1208,13 +1208,17 @@ async function planoSheet(){
 function planoPaint(){
   const i=PLI||{},p=i.plano||C.plano||{},cb=i.cobranca;
   const titulo=p.situacao==="bloqueado"?(p.pagou?"Mensalidade em aberto":"Seu teste grátis acabou"):p.situacao==="atrasado"?"Mensalidade vencida":p.situacao==="teste"?"Teste grátis":p.situacao==="isento"?"Seu plano":"Assinatura em dia";
-  const sit=p.situacao==="teste"?'Você está no teste grátis até <b>'+fmtD(p.ate)+'</b>.'+(p.modo==="pix"||p.modo==="pepper"?' Pagando agora, você não perde nenhum dia: o mês pago começa quando o teste acabar.':p.assinatura?' A primeira mensalidade vence quando o teste acabar.':' Assinando agora, a primeira mensalidade só vence quando o teste acabar.')
+  const sit=p.situacao==="teste"?'Você está no teste grátis até <b>'+fmtD(p.ate)+'</b>.'+(p.modo==="pix"||p.modo==="pepper"||p.modo==="pepper_assinatura"?' Pagando agora, você não perde nenhum dia: o mês pago começa quando o teste acabar.':p.assinatura?' A primeira mensalidade vence quando o teste acabar.':' Assinando agora, a primeira mensalidade só vence quando o teste acabar.')
     :p.situacao==="ativo"?'Pago até <b>'+fmtD(p.ate)+'</b>.'
     :p.situacao==="atrasado"?'Venceu em <b>'+fmtD(p.ate)+'</b>. Você ainda pode usar normalmente por alguns dias.'
     :p.situacao==="bloqueado"?'Seus dados estão guardados e você pode ver tudo. Para cadastrar, receber pagamentos e voltar a cobrar pelo WhatsApp, '+(p.pagou?'pague a mensalidade.':'assine o CashDay.')
     :'Sua conta não tem mensalidade.';
   let corpo="";
   if(p.situacao==="isento"){}
+  else if(p.modo==="pepper_assinatura")corpo=p.assinatura?
+     '<div class="note">Assinatura ativa. A Pepper cobra a mensalidade todo mês, no Pix ou no cartão que você escolheu, e a conta é liberada sozinha a cada pagamento.</div>'+
+     (p.situacao==="atrasado"||p.situacao==="bloqueado"?'<div class="note" style="color:var(--late)">O último pagamento não foi confirmado. Confira o e-mail da Pepper ou assine de novo abaixo.</div>'+pepForm(i,p):'')
+    :pepForm(i,p);
   else if((p.modo==="pix"||p.modo==="pepper")&&p.situacao==="ativo"&&p.dias>7&&!plAdiantado&&!(p.modo==="pepper"&&i.pix))
     corpo='<div class="note">Tudo certo. Perto do vencimento ('+fmtD(p.ate)+'), o aviso para pagar a próxima mensalidade aparece aqui.</div><button class="btn ghost block" data-act="plAdiantar">Pagar adiantado</button>';
   else if(i.pix)corpo='<div class="pix">'+i.pix.svg+'</div>'+
@@ -1236,7 +1240,13 @@ function planoPaint(){
     '<button class="btn pri block" type="submit" id="pl-go"'+(plBusy?' disabled':'')+'>'+(p.modo==="pepper"?'Gerar Pix de '+reais(p.valor):'Assinar por '+reais(p.valor)+' por mês')+'</button></form>';
   if(p.modo==="pepper"&&i.pix)pixEspera();
   sheet('<h3>'+titulo+'</h3><div class="num" style="font-size:14px"><b>CashDay</b> · '+reais(p.valor||97)+' por mês · tudo incluído</div><p class="note">'+sit+'</p>'+corpo+
-   '<div class="acts" style="margin-top:8px"><button class="btn ghost" data-close-btn>Fechar</button>'+(p.assinatura?'<button class="btn ghost" data-act="plCancel">Cancelar assinatura</button>':'')+'</div>');
+   '<div class="acts" style="margin-top:8px"><button class="btn ghost" data-close-btn>Fechar</button>'+(p.assinatura&&p.modo==="asaas"?'<button class="btn ghost" data-act="plCancel">Cancelar assinatura</button>':'')+'</div>');
+}
+function pepForm(i,p){
+  return '<form id="fpl"><div class="f" style="margin:0"><label for="pl-email">Seu e-mail</label><input id="pl-email" type="email" autocomplete="email" value="'+esc(i.email||"")+'"></div>'+
+   '<span class="hint" style="font-size:12px;color:var(--muted)">Abre a página de pagamento da Pepper. Use <b>este mesmo e-mail</b> lá. Você escolhe Pix ou cartão, e a mensalidade passa a ser cobrada sozinha todo mês.</span>'+
+   '<button class="btn pri block" type="submit" id="pl-go"'+(plBusy?' disabled':'')+'>Assinar com Pix ou cartão</button>'+
+   '<div id="pl-espera"'+(PLI&&PLI.abriu?'':' hidden')+' class="note">Depois de pagar, volte para cá: a conta é liberada sozinha em alguns segundos (no Pix, assim que ele cair).</div></form>';
 }
 function pixCopiar(){const t=$("#pix-copia");if(!t)return;const ok=()=>toast("Código Pix copiado. Cole no app do seu banco.");
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t.value).then(ok,()=>{t.select();document.execCommand("copy");ok()});else{t.select();document.execCommand("copy");ok()}}
@@ -1245,7 +1255,7 @@ let pixT=null;
 function pixEspera(){
   clearInterval(pixT);const ate0=(C.plano||{}).ate||"",fim=Date.now()+15*60e3;
   pixT=setInterval(()=>{
-    if(!$("#pix-copia")||Date.now()>fim){clearInterval(pixT);return}
+    if(!($("#pix-copia")||$("#pl-espera:not([hidden])"))||Date.now()>fim){clearInterval(pixT);return}
     if(document.hidden)return;
     cloudFetch("/api/eu").then(j=>{const p=j.plano||{};if(p.ate&&p.ate>ate0&&p.pagou){clearInterval(pixT);toast("Pagamento confirmado! Conta liberada até "+fmtD(p.ate)+".");render();planoSheet()}}).catch(()=>{});
   },6000);
@@ -1260,7 +1270,13 @@ function pixPaguei(){
   cloudFetch("/api/assinatura/paguei",{method:"POST"}).then(()=>{toast(zap?"Mande o comprovante no WhatsApp. Sua conta é liberada assim que o pagamento for conferido.":"Aviso enviado. Sua conta é liberada assim que o pagamento for conferido.");return refreshPlano(true)}).then(()=>planoSheet(),e=>toast(e.message))}
 function abrirLink(url){const w=window.open(url,"_blank");if(w){try{w.opener=null}catch(e){}}else location.href=url} // com "noopener" o open() sempre devolve null
 async function planoAssinar(){
-  if(plBusy)return;const doc=$("#pl-doc").value.replace(/\D/g,""),email=$("#pl-email").value.trim();
+  if(plBusy)return;const doc=$("#pl-doc")?$("#pl-doc").value.replace(/\D/g,""):"",email=$("#pl-email").value.trim();
+  if((C.plano||{}).modo==="pepper_assinatura"){
+    if(!email){toast("Coloque o seu e-mail");return}
+    const w=window.open("","_blank");plBusy=true;$("#pl-go").disabled=true;$("#pl-go").textContent="Abrindo o pagamento...";
+    try{const j=await cloudFetch("/api/assinatura",{method:"POST",body:{email}});if(w){w.location=j.checkout;try{w.opener=null}catch(x){}}else location.href=j.checkout;PLI=Object.assign(PLI||{},{abriu:true,email})}
+    catch(e){if(w)w.close();toast(e.message)}
+    plBusy=false;if($("#layer").innerHTML){planoPaint();pixEspera()}return}
   if(!doc&&!(PLI&&PLI.doc)){toast("Coloque o seu CPF ou CNPJ");return}
   if((C.plano||{}).modo==="pepper"){
     if(!email){toast("Coloque o seu e-mail");return}

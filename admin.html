@@ -218,7 +218,7 @@ function prep(c){
 }
 async function carregar(){
   if(carregando)return;carregando=true;
-  try{const j=await api("/api/admin/contas");D={hoje:j.hoje,contas:j.contas.map(prep),log:j.log};erro=""}
+  try{const j=await api("/api/admin/contas");D={hoje:j.hoje,contas:j.contas.map(prep),log:j.log,semConta:j.semConta||[]};erro=""}
   catch(e){erro=e.message}
   carregando=false;render();
   api("/api/admin/whats").then(j=>{W=j.whats;render()},()=>{});
@@ -270,7 +270,7 @@ function vContas(){
   const lateN=sum(c=>c.late.length),rows=cs.filter(c=>has(q,c.nome,c.login));
   return '<div class="head"><div><h2>Contas</h2><p>'+cs.length+' contas · '+cs.filter(c=>c.ativo).length+' ativas · dados de '+fmtD(today())+'</p></div>'+
     '<div class="tools"><input class="search" id="q" placeholder="Buscar conta" value="'+esc(V.q)+'"><button class="btn pri" data-act="nova">Cadastrar usuário</button></div></div>'+
-   pixPendentes(cs)+
+   semConta(cs)+pixPendentes(cs)+
    '<div class="kpis">'+
     kpi("Assinantes",cs.filter(c=>c.plano&&c.plano.situacao==="ativo").length,cs.filter(c=>c.plano&&c.plano.situacao==="teste").length+" em teste · "+cs.filter(c=>c.plano&&(c.plano.situacao==="atrasado"||c.plano.situacao==="bloqueado")).length+" vencidos","good")+
     kpi("Clientes",sum(c=>c.clients.length),"em todas as contas")+
@@ -440,6 +440,19 @@ function pixPendentes(cs){
      '<div>'+contaCell(c)+'<span class="sub">Avisou em '+esc(new Date(c.plano.aviso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))+'</span></div>'+
      '<div class="tools">'+planoTag(c)+'<button class="btn ghost" data-act="pixIgnorar" data-u="'+c.id+'">Ignorar</button><button class="btn pri" data-act="pixOk" data-u="'+c.id+'">Confirmar pagamento</button></div></div>').join("")+'</div>';
 }
+// assinatura da Pepper paga por alguém que não deu para ligar a uma conta (outro e-mail, link sem src)
+function semConta(cs){
+  const xs=D.semConta||[];if(!xs.length)return "";
+  const ops=cs.filter(c=>!c.admin).map(c=>'<option value="'+c.id+'">'+esc(c.nome)+' ('+esc(c.login)+')</option>').join("");
+  return '<div class="card"><h3>Pagamentos sem conta <span>'+xs.length+'</span></h3><p class="note" style="margin:0 0 10px">A Pepper confirmou estes pagamentos, mas o e-mail usado não bate com nenhuma conta. Escolha a conta certa para liberar 1 mês.</p>'+
+   xs.map(x=>'<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)">'+
+    '<div><b>'+esc(x.quem)+'</b><span class="sub">'+brl(x.valor)+' · '+esc(new Date(x.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))+'</span></div>'+
+    '<div class="tools"><select id="sc-'+esc(x.id.replace(/\W/g,""))+'"><option value="">Escolha a conta</option>'+ops+'</select><button class="btn pri" data-act="ligar" data-p="'+esc(x.id)+'">Ligar e liberar</button></div></div>').join("")+'</div>';
+}
+async function ligar(pid){
+  const uid=Number($("#sc-"+pid.replace(/\W/g,"")).value);if(!uid){toast("Escolha a conta");return}
+  try{const j=await api("/api/usuarios/"+uid,{method:"PUT",body:{ligarPagamento:pid}});toast("Conta liberada até "+fmtD(j.ate));carregar()}catch(e){toast(e.message)}
+}
 function pixOk(id){
   const c=D.contas.find(x=>x.id===id),p=c.plano||{};
   dialogo('<h3>Confirmar pagamento de '+esc(c.nome)+'?</h3><p class="note" style="margin:0">Confira antes se o Pix caiu na sua conta. A conta fica liberada por mais 1 mês'+(p.ate?', contando a partir de '+fmtD(p.ate>today()?p.ate:today()):'')+'.</p>'+botoes("Confirmar pagamento"),
@@ -483,6 +496,7 @@ document.addEventListener("click",e=>{
   else if(a==="desc")desc(Number(t.dataset.u));
   else if(a==="dias")dias(Number(t.dataset.u));
   else if(a==="pixOk")pixOk(Number(t.dataset.u));
+  else if(a==="ligar")ligar(t.dataset.p);
   else if(a==="pixIgnorar")pixIgnorar(Number(t.dataset.u));
   else if(a==="cobrar")cobrar(Number(t.dataset.u));
 });

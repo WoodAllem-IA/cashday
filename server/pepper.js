@@ -6,6 +6,9 @@
 //   PEPPER_OFERTA          hash da oferta de R$ 97 criada na Pepper (o código da oferta)
 //   PEPPER_WEBHOOK_SECRET  (recomendado) Pepper > Configurações > API > Webhook Secret > Gerar token secreto
 //   PEPPER_URL             (opcional) padrão https://api.cloud.pepperpay.com.br/public/v1
+//   PEPPER_CHECKOUT_URL    (assinatura) link do checkout da oferta de ASSINATURA mensal (Pix ou cartão).
+//                          Com ele, a Pepper cobra todo mês sozinha e o CashDay libera a cada pagamento.
+//                          Na Pepper, cadastre o webhook https://<seu domínio>/api/pepper marcando "Produto do tipo assinatura".
 //
 // Segurança: mesmo com a assinatura HMAC conferida, o pagamento só é aceito depois de
 // consultar a própria transação na API da Pepper (GET /transactions/{hash}) e ver "paid".
@@ -15,6 +18,7 @@ import { PLANO_VALOR, somaMes } from "./pagamento.js";
 
 const env = k => (process.env[k] || "").trim();
 export const pepperOk = () => !!(env("PEPPER_TOKEN") && env("PEPPER_OFERTA"));
+export const checkoutOk = () => !!(env("PEPPER_CHECKOUT_URL") && env("PEPPER_TOKEN"));
 const BASE = () => (env("PEPPER_URL") || "https://api.cloud.pepperpay.com.br/public/v1").replace(/\/+$/, "");
 const REUSA_MIN = 30; // um Pix gerado há menos de 30 minutos e ainda não pago é mostrado de novo
 
@@ -102,14 +106,92 @@ export async function conferirConta(db, uid, hoje) {
   return liberou;
 }
 
-// aviso da Pepper: confere a assinatura HMAC (se houver secret) e o hash da transação
-export function assinaturaOk(bruto, header) {
+// aviso da Pepper: confere a assinatura HMAC (se houver secret) e o hash da transação.
+// Os avisos de assinatura (subscription.*) podem vir sem assinatura HMAC; aí vale só a consulta na API.
+export function assinaturaOk(bruto, header, semHmacPode) {
   const secret = env("PEPPER_WEBHOOK_SECRET");
-  if (!secret) return true; // sem secret: vale a consulta na API, que é feita sempre
+  if (!secret || (!header && semHmacPode)) return true; // a consulta na API é feita sempre
   const a = Buffer.from(String(header || "")), b = Buffer.from(crypto.createHmac("sha256", secret).update(bruto).digest("hex"));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 export function hashesDo(ev) {
   const hs = [ev && ev.hash, ev && ev.transaction && typeof ev.transaction === "object" && ev.transaction.id, ev && typeof ev.transaction === "string" && ev.transaction];
   return [...new Set(hs.filter(h => typeof h === "string" && /^[\w-]{3,80}$/.test(h)))];
+}
+
+/* ---------- assinatura pela Pepper (checkout deles, Pix ou cartão, cobrança mensal automática) ---------- */
+// link do checkout com a conta do CashDay em "src", para o aviso voltar ligado a ela
+export function linkCheckout(u, email) {
+  const url = new URL(env("PEPPER_CHECKOUT_URL"));
+  url.searchParams.set("src", "cashday" + u.id);
+  url.searchParams.set("utm_content", "cashday" + u.id);
+  if (email) url.searchParams.set("email", email);
+  if (u.nome) url.searchParams.set("name", u.nome);
+  return url.toString();
+}
+
+// acha a conta do CashDay de um aviso de assinatura: src > assinatura já ligada > e-mail > CPF/CNPJ
+async function contaDoAviso(client, ev) {
+  const tr = ev.tracking || {}, sub = ev.subscription || {}, cu = ev.customer || {};
+  const m = String(tr.src || "").match(/^cashday(\d+)$/) || String(tr.utm_content || "").match(/^cashday(\d+)$/);
+  const q = (w, v) => client.query("select * from usuarios where " + w + " and not admin limit 1 for update", [v]).then(r => r.rows[0]);
+  return (m && await q("id=$1", Number(m[1]))) || (sub.id && await q("pepper_assinatura=$1", String(sub.id))) ||
+    (cu.email && await q("lower(email)=lower($1)", String(cu.email))) ||
+    (cu.document && String(cu.document).replace(/\D/g, "").length >= 11 && await q("doc=$1", String(cu.document).replace(/\D/g, ""))) || null;
+}
+
+export async function avisoAssinatura(db, ev, hoje) {
+  const sub = ev.subscription || {}, tx = ev.transaction || null, oferta = env("PEPPER_OFERTA");
+  if (oferta && ev.offer && ev.offer.id && ev.offer.id !== oferta) return "outra oferta";
+  // pagamento: confirma na API antes de mexer em qualquer coisa
+  let pago = false;
+  if (ev.event === "subscription.payment_success" && tx && tx.id) {
+    const t = await pepper("GET", "/transactions/" + encodeURIComponent(String(tx.id)));
+    pago = String(t.payment_status || t.status || "") === "paid";
+    if (!pago) return "pagamento não confirmado na Pepper";
+  }
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const u = await contaDoAviso(client, ev);
+    if (!u) {
+      // ninguém com esse src/e-mail: fica para o administrador ligar à conta certa
+      if (pago) await client.query(`insert into pagamentos (id, usuario, valor, vencimento, status, link, atualizado) values ($1,0,$2,$3,'PEPPER_SEM_CONTA',$4,now())
+        on conflict (id) do nothing`, ["pepper:" + tx.id, Number(tx.amount) || 0, hoje, String((ev.customer || {}).email || (ev.customer || {}).name || "?").slice(0, 120) + (sub.id ? " | " + sub.id : "")]);
+      await client.query("commit");
+      console.warn("pepper: aviso " + ev.event + " sem conta:", (ev.customer || {}).email);
+      return "sem conta";
+    }
+    let r = "ok";
+    if (sub.id && ev.event !== "subscription.canceled") await client.query("update usuarios set pepper_assinatura=$2, cobrar=true where id=$1", [u.id, String(sub.id)]);
+    if (ev.event === "subscription.canceled") await client.query("update usuarios set pepper_assinatura=null where id=$1 and (pepper_assinatura=$2 or $2 is null)", [u.id, sub.id || null]);
+    if (pago) {
+      const ins = await client.query(`insert into pagamentos (id, usuario, valor, vencimento, status, contado, atualizado) values ($1,$2,$3,$4,'PEPPER_ASSINATURA',true,now())
+        on conflict (id) do nothing returning id`, ["pepper:" + tx.id, u.id, Number(tx.amount) || 0, hoje]);
+      if (ins.rowCount) { // primeira vez que vê essa cobrança
+        const ate = somaMes(maior(u.liberado_ate, hoje));
+        await client.query("update usuarios set liberado_ate=$2, pagou_em=now(), aviso_pago_em=null where id=$1", [u.id, ate]);
+        r = "liberado até " + ate;
+        console.log("pepper: " + u.login + " pagou a assinatura, " + r);
+      } else r = "já contado";
+    }
+    await client.query("commit");
+    return r;
+  } catch (e) { await client.query("rollback").catch(() => {}); throw e; } finally { client.release(); }
+}
+
+// administrador liga um pagamento "sem conta" a uma conta
+export async function ligarPagamento(db, pagId, uid, hoje) {
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const pg = (await client.query("select * from pagamentos where id=$1 and status='PEPPER_SEM_CONTA' for update", [pagId])).rows[0];
+    const u = (await client.query("select * from usuarios where id=$1 for update", [uid])).rows[0];
+    if (!pg || !u) { await client.query("rollback"); return null; }
+    const ate = somaMes(maior(u.liberado_ate, hoje)), sub = String(pg.link || "").split(" | ")[1] || null;
+    await client.query("update usuarios set liberado_ate=$2, pagou_em=now(), cobrar=true, pepper_assinatura=coalesce($3, pepper_assinatura) where id=$1", [uid, ate, sub]);
+    await client.query("update pagamentos set usuario=$2, status='PEPPER_ASSINATURA', contado=true, atualizado=now() where id=$1", [pagId, uid]);
+    await client.query("commit");
+    return ate;
+  } catch (e) { await client.query("rollback").catch(() => {}); throw e; } finally { client.release(); }
 }

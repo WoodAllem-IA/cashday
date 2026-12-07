@@ -74,7 +74,16 @@ Plano único de R$ 97/mês com 30 dias de teste grátis. O código fica em `serv
 - **Pepper (Pix automático):** com `PEPPER_TOKEN` e `PEPPER_OFERTA` configuradas, o CashDay cria o Pix na Pepper e libera sozinho quando é pago. O Pix manual some.
 - **Asaas (assinatura automática):** com `ASAAS_API_KEY` configurada, vale o Asaas (tem prioridade sobre os outros dois).
 
-### Pepper (Pix automático)
+### Pepper: assinatura com Pix ou cartão (recomendado)
+A Pepper cobra todo mês sozinha (cartão ou Pix) e avisa o CashDay a cada pagamento. Tem prioridade sobre o Pix avulso da Pepper e sobre o Pix manual.
+1. Na Pepper, crie um produto do tipo **Assinatura**, com oferta **mensal de R$ 97**, Pix e cartão ativados, **sem período de teste** (o teste de 30 dias é do CashDay).
+2. Copie o **link do checkout** dessa oferta e o **hash da oferta**.
+3. Pepper > Configurações > API: copie o **token**. Gere o **Webhook Secret** (opcional para assinatura, mas deixe gerado).
+4. Pepper > Integrações > **Webhooks**: nova integração com a URL `https://cashday.top/api/pepper`, versão **2.0**, marcando **Produto do tipo assinatura** (e transações, se quiser).
+5. No Railway (Variables): `PEPPER_TOKEN`, `PEPPER_WEBHOOK_SECRET`, `PEPPER_OFERTA` (hash da oferta) e `PEPPER_CHECKOUT_URL` (link do checkout).
+6. Como funciona: em Seu plano, "Assinar com Pix ou cartão" abre o checkout com `src=cashday<id da conta>` (e o e-mail). A cada `subscription.payment_success`, o servidor consulta `GET /transactions/{id}` na Pepper e só com `paid` libera 1 mês (uma vez por transação). A conta é achada por `src`, pela assinatura já ligada, pelo e-mail ou pelo CPF. Se nada bater, o pagamento aparece em **Pagamentos sem conta** no painel do administrador, para ligar à conta certa. `subscription.canceled` desliga a assinatura (a conta usa até o fim do período pago). Cancelar é pela Pepper.
+
+### Pepper: Pix avulso (sem `PEPPER_CHECKOUT_URL`)
 Código em `server/pepper.js`. Documentação da Pepper: docs.pepper.com.br.
 1. Na Pepper, crie um **produto** "CashDay" e uma **oferta** de R$ 97 (pagamento único, Pix). Copie o **código (hash) da oferta**.
 2. Pepper > Configurações > API: copie o **token** e, no campo **Webhook Secret**, clique em **Gerar token secreto** (aparece uma vez só).
