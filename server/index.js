@@ -70,6 +70,9 @@ async function migrate() {
     alter table usuarios add column if not exists pepper_assinatura text;
     create table if not exists pagamentos (id text primary key, usuario int not null, valor numeric, vencimento text, status text, link text,
       contado boolean not null default false, atualizado timestamptz not null default now());
+    create table if not exists socios (id serial primary key, nome text not null, codigo text unique not null, ativo boolean not null default true,
+      visitas int not null default 0, criado timestamptz not null default now());
+    alter table usuarios add column if not exists socio int;
   `);
   // o administrador vem das variáveis do Railway (ADMIN_USUARIO e APP_SENHA)
   // nome do administrador para a saudação: variável ADMIN_NOME
@@ -498,13 +501,17 @@ async function criarConta(req, res) {
   if (login === ADMIN) return send(res, 400, { ok: false, erro: "Esse usuário já existe. Escolha outro." });
   const fraca = senhaFraca(b.senha, login, nome);
   if (fraca) return send(res, 400, { ok: false, erro: fraca });
+  const cod = String(b.convite || "").trim().toLowerCase();
+  const socio = /^[a-z0-9-]{2,30}$/.test(cod) ? (await db.query("select id from socios where codigo=$1 and ativo", [cod])).rows[0] : null;
+  if (cod && !socio) return send(res, 400, { ok: false, erro: "Este convite não vale mais. Peça um novo link para quem te convidou." });
   let u;
   try {
-    u = (await db.query("insert into usuarios (login, nome, senha, fone, cobrar, liberado_ate, ultimo_acesso) values ($1,$2,$3,$4,true,$5,now()) returning *",
-      [login, nome, hashSenha(b.senha), fone, somaDias(nowBR().date, TESTE_DIAS)])).rows[0];
+    // sem convite, a conta nasce sem prazo: entra, vê o app e assina para começar a usar
+    u = (await db.query("insert into usuarios (login, nome, senha, fone, cobrar, liberado_ate, socio, ultimo_acesso) values ($1,$2,$3,$4,true,$5,$6,now()) returning *",
+      [login, nome, hashSenha(b.senha), fone, socio ? somaDias(nowBR().date, TESTE_DIAS) : null, socio ? socio.id : null])).rows[0];
   } catch (e) { if (e.code === "23505") return send(res, 400, { ok: false, erro: "Esse usuário já existe. Escolha outro." }); throw e; }
   ts.push(agora); novas.set(ip, ts);
-  console.log("conta nova pelo site:", login);
+  console.log("conta nova pelo site:", login, socio ? "(convite " + cod + ")" : "");
   return send(res, 200, { ok: true, token: makeToken(u), usuario: publico(u), plano: plano(u, nowBR().date) });
 }
 
@@ -532,7 +539,12 @@ async function api(req, res, url) {
       return send(res, erro ? 400 : 200, erro ? { ok: false, erro } : { ok: true });
     }
   }
-  // conta nova pela página de vendas: já começa no teste grátis
+  // link de sócio: mostra quem convidou e conta a visita
+  if ((mc = p.match(/^\/api\/socio\/([a-z0-9-]{2,30})$/)) && req.method === "GET") {
+    const s = (await db.query("update socios set visitas=visitas+1 where codigo=$1 and ativo returning nome", [mc[1]])).rows[0];
+    return send(res, 200, s ? { ok: true, valido: true, socio: s.nome.split(" ")[0], dias: TESTE_DIAS } : { ok: true, valido: false });
+  }
+  // conta nova: pelo link de um sócio ganha o teste grátis; pela página de vendas já começa assinando
   if (p === "/api/criar-conta" && req.method === "POST") return criarConta(req, res);
   // aviso de pagamento do Asaas
   if (p === "/api/asaas" && req.method === "POST") {
@@ -714,6 +726,11 @@ async function api(req, res, url) {
         const ate = await ligarPagamento(db, String(b.ligarPagamento), id, nowBR().date);
         return ate ? send(res, 200, { ok: true, ate }) : send(res, 404, { ok: false, erro: "Pagamento não encontrado ou já ligado" });
       }
+      if (b.socio !== undefined) {
+        const sid = b.socio ? Number(b.socio) : null;
+        if (sid && !(await db.query("select 1 from socios where id=$1", [sid])).rows[0]) return send(res, 400, { ok: false, erro: "Sócio não encontrado" });
+        await db.query("update usuarios set socio=$2 where id=$1", [id, sid]);
+      }
       if (b.ignorarAviso) await db.query("update usuarios set aviso_pago_em=null where id=$1", [id]);
       if (b.dias !== undefined) {
         const n = Math.trunc(Number(b.dias));
@@ -731,7 +748,7 @@ async function api(req, res, url) {
     if (!eu.admin) return send(res, 403, { ok: false, erro: "Só o administrador pode fazer isso" });
     if (p === "/api/admin/contas") {
       const { date } = nowBR();
-      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em, u.pepper_assinatura,
+      const us = (await db.query(`select u.id, u.login, u.nome, u.admin, u.ativo, u.criado, u.ultimo_acesso, u.instancia, e.atualizado, u.cobrar, u.liberado_ate, u.pagou_em, u.asaas_assinatura, u.fone, u.aviso_pago_em, u.pepper_assinatura, u.socio,
         e.dados->'clients' as clients, e.dados->'loans' as loans, e.dados->'payments' as payments, e.dados->'settings' as settings
         from usuarios u left join estado e on e.id=u.id order by u.admin desc, u.nome`)).rows;
       const hoje = Object.fromEntries((await db.query("select usuario, count(*)::int as n from enviados where dia=$1 group by usuario", [date])).rows.map(r => [r.usuario, r.n]));
@@ -741,14 +758,31 @@ async function api(req, res, url) {
         const cfg = config({ settings: u.settings }, u);
         return {
           id: u.id, login: u.login, nome: u.nome, admin: u.admin, ativo: u.ativo, criado: u.criado, ultimo_acesso: u.ultimo_acesso, atualizado: u.atualizado,
-          plano: plano(u, date), fone: u.fone || "",
+          plano: plano(u, date), fone: u.fone || "", socio: u.socio || null,
           whats: !!instanciaDe(u), envio: { ligado: cfg.ligado, horario: cfg.horario }, enviadosHoje: hoje[u.id] || 0,
           clients: u.clients || [], loans: u.loans || [], payments: u.payments || []
         };
       });
       const semConta = (await db.query("select id, valor, link, atualizado from pagamentos where status='PEPPER_SEM_CONTA' order by atualizado")).rows
         .map(x => ({ id: x.id, valor: Number(x.valor), quem: String(x.link || "").split(" | ")[0], em: x.atualizado }));
-      return send(res, 200, { ok: true, hoje: date, contas, log, semConta });
+      const socios = (await db.query("select id, nome, codigo, ativo, visitas, criado from socios order by id")).rows;
+      return send(res, 200, { ok: true, hoje: date, contas, log, semConta, socios, valor: PLANO_VALOR, testeDias: TESTE_DIAS });
+    }
+    // sócios: cada um tem um link de convite com teste grátis
+    if (p === "/api/admin/socios" && req.method === "POST") {
+      const b = await readBody(req, 1e4);
+      const nome = String(b.nome || "").trim().replace(/\s+/g, " ").slice(0, 60), codigo = String(b.codigo || "").trim().toLowerCase();
+      if (nome.length < 2) return send(res, 400, { ok: false, erro: "Coloque o nome do sócio" });
+      if (!/^[a-z0-9-]{2,30}$/.test(codigo)) return send(res, 400, { ok: false, erro: "O código do link precisa ter de 2 a 30 letras minúsculas, números ou hífen" });
+      try { const r = await db.query("insert into socios (nome, codigo) values ($1,$2) returning id", [nome, codigo]); return send(res, 200, { ok: true, id: r.rows[0].id }); }
+      catch (e) { if (e.code === "23505") return send(res, 400, { ok: false, erro: "Já existe um link com esse código" }); throw e; }
+    }
+    const ms = p.match(/^\/api\/admin\/socios\/(\d+)$/);
+    if (ms && req.method === "PUT") {
+      const b = await readBody(req, 1e4), id = Number(ms[1]);
+      if (b.nome) await db.query("update socios set nome=$2 where id=$1", [id, String(b.nome).trim().replace(/\s+/g, " ").slice(0, 60)]);
+      if (b.ativo !== undefined) await db.query("update socios set ativo=$2 where id=$1", [id, !!b.ativo]);
+      return send(res, 200, { ok: true });
     }
     // estado do WhatsApp de cada conta (separado: depende da Evolution e pode demorar)
     if (p === "/api/admin/whats") {
@@ -889,7 +923,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     // o próprio app também fica disponível no endereço do Railway
-    const f = url.pathname === "/" ? "/index.html" : url.pathname.replace(/\/+$/, "") === "/admin" ? "/admin.html" : url.pathname.replace(/\/+$/, "") === "/conheca" ? "/conheca.html" : url.pathname.replace(/\/+$/, "") === "/teste" ? "/teste.html" : /^\/c\/[\w-]+$/.test(url.pathname) ? "/cadastro.html" : url.pathname;
+    const f = url.pathname === "/" ? "/index.html" : url.pathname.replace(/\/+$/, "") === "/admin" ? "/admin.html" : url.pathname.replace(/\/+$/, "") === "/conheca" ? "/conheca.html" : /^\/(teste|assinar)\/?$/.test(url.pathname) || /^\/convite\/[a-z0-9-]{2,30}\/?$/i.test(url.pathname) ? "/teste.html" : /^\/c\/[\w-]+$/.test(url.pathname) ? "/cadastro.html" : url.pathname;
     if (!PUBLIC.has(f)) { res.writeHead(404); return res.end("Não encontrado"); }
     let body = await fs.readFile(path.join(ROOT, f));
     // avisa o app que ele está no servidor: endereço e opções vêm das variáveis do Railway

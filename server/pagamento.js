@@ -57,8 +57,10 @@ export function plano(u, hoje) {
   const modo = modoPagamento();
   const base = { valor: PLANO_VALOR, pagamento: !!modo, modo, assinatura: modo === "asaas" ? !!u.asaas_assinatura : modo === "pepper_assinatura" ? !!u.pepper_assinatura : false, aviso: u.aviso_pago_em || null };
   if (u.admin || !u.cobrar) return { ...base, situacao: "isento", bloqueado: false };
-  const ate = u.liberado_ate || hoje, dias = difDias(ate, hoje);
   const pagou = !!u.pagou_em;
+  // conta criada sem convite: ainda não pagou nem tem teste; vê o app, mas precisa assinar para usar
+  if (!u.liberado_ate && !pagou) return { ...base, situacao: "novo", ate: null, dias: 0, pagou, bloqueado: true, tolerancia: TOLERANCIA_DIAS };
+  const ate = u.liberado_ate || hoje, dias = difDias(ate, hoje);
   let situacao;
   if (dias >= 0) situacao = pagou ? "ativo" : "teste";
   else situacao = -dias <= TOLERANCIA_DIAS ? "atrasado" : "bloqueado";

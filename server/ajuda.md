@@ -83,7 +83,8 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 
 ## Plano, teste grátis e pagamento
 - Plano único: R$ 97 por mês, com tudo incluído e sem limite de clientes.
-- Teste grátis: quem cria a conta pela página de vendas (botão "Testar 30 dias grátis") usa tudo de graça por 30 dias, sem cartão.
+- Conta criada pela página de vendas (botão "Começar agora" ou "Assinar"): a conta é criada na hora, mas para usar (cadastrar clientes, lançar pagamentos, cobrar pelo WhatsApp) precisa assinar. Até assinar dá para entrar e ver o app. Toque em "Assinar" no aviso do topo.
+- Teste grátis de 30 dias: só por convite. Quem recebe o link de convite de um parceiro do CashDay e cria a conta por ele usa tudo de graça por 30 dias, sem cartão. Não dá para ganhar o teste depois de criar a conta sem o convite; nesse caso, fale com o suporte humano.
 - Ver a situação: Ajustes > Seu plano. Durante o teste aparece um aviso no topo com os dias que faltam.
 - Pagar: toque em "Assinar" ou "Pagar com Pix" (no aviso do topo ou em Ajustes > Seu plano). Aparece o QR code do Pix e o código Pix copia e cola, já com o valor de R$ 97. No app do banco, escolha Pix e leia o QR code, ou toque em "Copiar código Pix" e cole no banco.
 - Se aparecer o botão "Assinar com Pix ou cartão" (assinatura pela Pepper): coloque o e-mail e toque nele. Abre a página de pagamento da Pepper, onde dá para escolher Pix ou cartão. Use o mesmo e-mail nos dois lugares. Depois de pagar, a conta é liberada sozinha em segundos, e todo mês a Pepper cobra de novo e a conta continua liberada. Pagando durante o teste, não perde dias: cada pagamento soma 1 mês depois do fim do teste. Para cancelar a assinatura ou trocar o cartão, fale com o suporte humano. Se pagou com outro e-mail e a conta não liberou, avise o suporte humano.
@@ -98,7 +99,7 @@ No topo: o botão de olho embaça nomes e dados dos clientes (bom para tirar pri
 - Reembolso, nota fiscal, troca de forma de pagamento ou valores diferentes: isso é com o suporte humano do CashDay.
 
 ## Conta, senha e segurança
-- Entrar: com o usuário e a senha criados na página de vendas (teste grátis) ou pelo administrador do CashDay.
+- Entrar: com o usuário e a senha criados no cadastro (página de vendas ou link de convite) ou pelo administrador do CashDay.
 - Esqueceu a senha: o administrador troca a senha para você. Não existe recuperação automática por e-mail.
 - Trocar a própria senha: Ajustes > Sua conta > Trocar senha. A senha precisa ter pelo menos 8 caracteres, com letras e números, e não pode ser uma senha comum (como 12345678 ou senha123) nem conter o seu nome ou usuário. Nos outros aparelhos será preciso entrar de novo.
 - Senha errada várias vezes: depois de 5 erros seguidos, o login fica travado por 15 minutos.

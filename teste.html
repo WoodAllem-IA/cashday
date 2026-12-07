@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Criar conta · CashDay</title>
-<meta name="description" content="Crie sua conta no CashDay e teste 30 dias grátis.">
+<meta name="description" content="Crie sua conta no CashDay: gestão de empréstimos e cobrança automática pelo WhatsApp.">
 <meta name="theme-color" content="#0B1511">
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,17 +37,33 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,191,138,.2)}
 .foot a{color:var(--accent);font-weight:600}
 .pts{list-style:none;padding:0;margin:0 0 22px;display:grid;gap:6px;color:var(--muted);font-size:15px}
 .pts li::before{content:"✓";color:var(--accent);font-weight:800;margin-right:8px}
+.gift{display:flex;flex-direction:column;align-items:center;text-align:center;background:linear-gradient(160deg,#1C4434,#122A21);border:1px solid rgba(59,191,138,.35);border-radius:22px;padding:26px 20px 22px;margin-bottom:22px;box-shadow:0 18px 50px -20px rgba(59,191,138,.45)}
+.gift .tag{display:inline-block;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:999px;margin-bottom:14px}
+.gift .big{font-family:var(--display);font-weight:800;font-size:clamp(54px,17vw,72px);line-height:.95;color:var(--accent);letter-spacing:-.03em}
+.gift .big small{display:block;font-size:.34em;letter-spacing:0;color:var(--ink);margin-top:6px}
+.gift p{margin:14px 0 0;color:var(--muted);font-size:15px}
+.gift p b{color:var(--ink)}
+.down{text-align:center;color:var(--muted);font-size:14px;margin:-6px 0 14px}
+.price{display:flex;align-items:baseline;gap:6px;margin:0 0 18px;font-family:var(--display)}
+.price b{font-size:38px;font-weight:800}.price span{color:var(--muted);font-family:var(--body)}
+.bad{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;color:var(--muted);margin-bottom:22px}
+.bad b{color:var(--ink)}
 </style>
 </head>
 <body>
 <main>
   <a class="brand" href="/conheca"><img src="/icon-192.png" alt="">CashDay</a>
-  <h1>Teste 30 dias grátis</h1>
-  <p class="sub">Crie sua conta em 1 minuto. <b>Não precisa de cartão.</b> Depois do teste, R$ 97 por mês se quiser continuar.</p>
-  <ul class="pts">
-    <li>Tudo liberado durante o teste</li>
-    <li>Sem fidelidade, cancele quando quiser</li>
-  </ul>
+  <div id="topo">
+    <h1>Crie sua conta</h1>
+    <p class="sub">Em 1 minuto você entra no CashDay. Depois é só assinar e começar a cobrar.</p>
+    <div class="price"><b>R$ 97</b><span>por mês, tudo incluído</span></div>
+    <ul class="pts">
+      <li>Clientes e empréstimos sem limite</li>
+      <li>Cobrança automática no WhatsApp</li>
+      <li>Pague no Pix ou no cartão</li>
+      <li>Sem fidelidade, cancele quando quiser</li>
+    </ul>
+  </div>
   <form id="f" novalidate>
     <div><label for="nome">Seu nome</label><input id="nome" autocomplete="name" required></div>
     <div><label for="fone">Seu WhatsApp com DDD</label><input id="fone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required></div>
@@ -60,6 +76,28 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,191,138,.2)}
 </main>
 <script>
 var $ = function (s) { return document.querySelector(s); };
+var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+// link de sócio: cashday.top/convite/<código> dá o teste grátis
+var CONVITE = (location.pathname.match(/^\/convite\/([a-z0-9-]{2,30})\/?$/i) || [])[1] || "";
+CONVITE = CONVITE.toLowerCase();
+var DIAS = 30;
+if (CONVITE) {
+  $("#topo").innerHTML = '<div class="gift" style="opacity:.6"><span class="tag">Convite</span><div class="big">30 dias<small>de CashDay grátis</small></div><p>Conferindo o seu convite...</p></div>';
+  fetch("/api/socio/" + CONVITE).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.valido) {
+      $("#topo").innerHTML = '<div class="bad"><b>Este convite não vale mais.</b><br>Peça um novo link para quem te convidou, ou <a href="/conheca" style="color:var(--accent);font-weight:600">conheça o CashDay</a>.</div>';
+      $("#f").hidden = true; return;
+    }
+    var d = DIAS = j.dias || 30;
+    document.title = "Você ganhou " + d + " dias grátis · CashDay";
+    $("#topo").innerHTML = '<div class="gift"><span class="tag">Convite' + (j.socio ? " de " + esc(j.socio) : "") + '</span>' +
+      '<div class="big">' + d + ' dias<small>de CashDay grátis</small></div>' +
+      '<p>Você ganhou acesso completo ao CashDay por ' + d + ' dias. <b>Sem cartão e sem pagar nada agora.</b></p></div>' +
+      '<ul class="pts"><li>Clientes e empréstimos sem limite</li><li>Cobrança automática no WhatsApp</li><li>Painel com o quanto você está rendendo</li><li>Depois, R$ 97 por mês só se quiser continuar</li></ul>' +
+      '<p class="down">Crie sua conta abaixo para ativar o presente ↓</p>';
+    $("#go").textContent = "Ativar meus " + d + " dias grátis";
+  }).catch(function () {});
+}
 $("#fone").addEventListener("input", function (e) {
   var d = e.target.value.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "").slice(0, 11), o = d;
   if (d.length > 2) o = "(" + d.slice(0, 2) + ") " + d.slice(2);
@@ -73,14 +111,14 @@ $("#f").addEventListener("submit", async function (e) {
   err.hidden = true; go.disabled = true; go.textContent = "Criando sua conta...";
   try {
     var r = await fetch("/api/criar-conta", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nome: $("#nome").value, fone: $("#fone").value, login: $("#login").value, senha: $("#senha").value }) });
+      body: JSON.stringify({ nome: $("#nome").value, fone: $("#fone").value, login: $("#login").value, senha: $("#senha").value, convite: CONVITE }) });
     var j = await r.json().catch(function () { return {}; });
     if (!r.ok || !j.ok) throw new Error(j.erro || "Não deu certo agora. Tente de novo.");
     // já entra no app com a conta nova
     try { localStorage.setItem("cashday-nuvem", JSON.stringify({ url: location.origin, token: j.token, versao: 0, user: j.usuario, dono: j.usuario.id, login: j.usuario.login })); } catch (x) {}
-    location.href = "/?bemvindo=1";
+    location.href = "/?bemvindo=" + (CONVITE ? "1" : "assinar");
   } catch (x) {
-    err.textContent = x.message; err.hidden = false; go.disabled = false; go.textContent = "Criar conta e começar";
+    err.textContent = x.message; err.hidden = false; go.disabled = false; go.textContent = CONVITE ? "Ativar meus " + DIAS + " dias grátis" : "Criar conta e começar";
   }
 });
 </script>

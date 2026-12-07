@@ -69,7 +69,7 @@ Dentro do app (botão **?** no topo, ou Ajustes > Ajuda) o usuário tira dúvida
 
 ## Assinatura e pagamento
 
-Plano único de R$ 97/mês com 30 dias de teste grátis. O código fica em `server/pagamento.js`. Há dois jeitos de receber:
+Plano único de R$ 97/mês. O teste grátis de 30 dias é só para quem chega pelo link de um sócio (veja "Links de sócios" abaixo). O código fica em `server/pagamento.js`. Há dois jeitos de receber:
 - **Pix manual (agora):** o cliente paga direto na chave Pix da sua empresa e você confirma no painel.
 - **Pepper (Pix automático):** com `PEPPER_TOKEN` e `PEPPER_OFERTA` configuradas, o CashDay cria o Pix na Pepper e libera sozinho quando é pago. O Pix manual some.
 - **Asaas (assinatura automática):** com `ASAAS_API_KEY` configurada, vale o Asaas (tem prioridade sobre os outros dois).
@@ -110,7 +110,8 @@ Quando passar para o Asaas, atualize a seção "Plano, teste grátis e pagamento
 ### Asaas
 
 **Como funciona**
-- A página de vendas (`/conheca`) leva para `/teste`, onde a pessoa cria a conta (nome, WhatsApp, usuário e senha) e já entra no app, com 30 dias de teste. No máximo 3 contas por IP por hora.
+- A página de vendas (`/conheca`) leva para `/assinar` (o antigo `/teste` abre a mesma página), onde a pessoa cria a conta (nome, WhatsApp, usuário e senha) e já entra no app **sem teste**: ela vê o app, mas precisa assinar para usar. No máximo 3 contas por IP por hora.
+- Links de sócios: `/convite/<código>` mostra "Você ganhou 30 dias grátis" com o cadastro embaixo. A conta criada por ele ganha o teste e fica marcada com o sócio (`usuarios.socio`). Os sócios são criados no `/admin`, aba **Sócios**, que mostra visitas, cadastros, quem está em teste, quem paga, conversão e receita de cada um. Desligar o link faz ele parar de dar o teste; os clientes antigos continuam marcados.
 - No app, o aviso no topo e Ajustes > Seu plano mostram os dias que faltam. "Assinar" pede o CPF ou CNPJ, cria o cliente e a assinatura mensal no Asaas (Pix, boleto ou cartão, à escolha da pessoa) e abre a página de pagamento. A 1ª mensalidade vence no fim do teste.
 - Quando o Asaas avisa que o pagamento caiu (webhook), a conta fica liberada até 1 mês depois do vencimento pago.
 - Venceu sem pagar: 3 dias de tolerância. Depois disso a conta entra e vê tudo, mas não salva mudanças, não manda mensagens e o robô para de cobrar os clientes dela. Nada é apagado.
