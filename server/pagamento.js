@@ -32,7 +32,9 @@ export const TESTE_DIAS = Math.round(num("TESTE_DIAS", 30));
 export const TOLERANCIA_DIAS = Math.round(num("TOLERANCIA_DIAS", 3));
 export const asaasOk = () => !!env("ASAAS_API_KEY");
 export const pixOk = () => !!env("PIX_CHAVE");
-export const modoPagamento = () => (asaasOk() ? "asaas" : pixOk() ? "pix" : "");
+// ordem: Asaas > assinatura Pepper (checkout, Pix ou cartão) > Pix avulso Pepper > Pix manual; veja server/pepper.js
+export const modoPagamento = () => (asaasOk() ? "asaas" : env("PEPPER_TOKEN") && env("PEPPER_CHECKOUT_URL") ? "pepper_assinatura"
+  : env("PEPPER_TOKEN") && env("PEPPER_OFERTA") ? "pepper" : pixOk() ? "pix" : "");
 const BASE = () => (env("ASAAS_URL") || "https://api.asaas.com/v3").replace(/\/+$/, "");
 
 /* ---------- datas no formato AAAA-MM-DD (texto, sem fuso) ---------- */
@@ -53,7 +55,7 @@ const maior = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
 // hoje: data de Brasília (AAAA-MM-DD)
 export function plano(u, hoje) {
   const modo = modoPagamento();
-  const base = { valor: PLANO_VALOR, pagamento: !!modo, modo, assinatura: modo === "asaas" && !!u.asaas_assinatura, aviso: u.aviso_pago_em || null };
+  const base = { valor: PLANO_VALOR, pagamento: !!modo, modo, assinatura: modo === "asaas" ? !!u.asaas_assinatura : modo === "pepper_assinatura" ? !!u.pepper_assinatura : false, aviso: u.aviso_pago_em || null };
   if (u.admin || !u.cobrar) return { ...base, situacao: "isento", bloqueado: false };
   const ate = u.liberado_ate || hoje, dias = difDias(ate, hoje);
   const pagou = !!u.pagou_em;
