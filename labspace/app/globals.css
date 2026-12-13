@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+:root {
+  --brand-blue: #0b447b;
+  --brand-gold: #bf8931;
+}
+
+body {
+  font-family: "Inter", system-ui, sans-serif;
+}
