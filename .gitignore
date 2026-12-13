@@ -1,1 +1,4 @@
 node_modules/
+labspace/.agents/
+labspace/.claude/
+labspace/.windsurf/
