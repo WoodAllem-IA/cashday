@@ -45,3 +45,4 @@ labspace/.agents/
 labspace/node_modules/
 labspace/.next/
 labspace/.env
+.railway/
