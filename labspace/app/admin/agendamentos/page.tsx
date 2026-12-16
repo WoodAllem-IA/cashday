@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import CancelButton from "./CancelButton";
 
-export const revalidate = 0;
+export const dynamic = "force-dynamic";
 
 export default async function AgendamentosPage() {
   const bookings = await prisma.booking.findMany({

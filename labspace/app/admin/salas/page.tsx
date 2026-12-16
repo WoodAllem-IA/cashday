@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Plus, Users, Eye, EyeOff } from "lucide-react";
 import ToggleRoomButton from "./ToggleRoomButton";
 
-export const revalidate = 0;
+export const dynamic = "force-dynamic";
 
 export default async function SalasPage() {
   const rooms = await prisma.room.findMany({ orderBy: { name: "asc" } });
